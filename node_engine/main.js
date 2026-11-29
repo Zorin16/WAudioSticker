@@ -690,11 +690,42 @@ function sendSoundSticker(targetJid, webpBuf, audioBuf, isAnimated, durationSec 
   return next;
 }
 
+
+async function refreshSignalSessionBeforeSend(targetJid) {
+  if (!sock || typeof sock.assertSessions !== 'function' || !targetJid) return;
+  const startedAt = Date.now();
+  try {
+    let jidsToAssert = [];
+    if (targetJid.endsWith('@g.us')) {
+      if (typeof sock.groupMetadata === 'function') {
+        const meta = await Promise.race([
+          sock.groupMetadata(targetJid),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('groupMetadata timeout')), 2000))
+        ]).catch(() => null);
+        if (meta && Array.isArray(meta.participants)) {
+          jidsToAssert = meta.participants.map((p) => p && p.id).filter(Boolean).slice(0, 32);
+        }
+      }
+    } else {
+      jidsToAssert = [targetJid];
+    }
+    if (jidsToAssert.length === 0) return;
+    await Promise.race([
+      sock.assertSessions(jidsToAssert, true),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('assertSessions timeout')), 3500))
+    ]);
+    logEngine(`[SEND][SIGNAL] Sesión Signal reparada (force=true, ${jidsToAssert.length} JID) en ${Date.now() - startedAt}ms`);
+  } catch (e) {
+    logEngine(`[SEND][SIGNAL][WARN] ${e && e.message ? e.message : String(e)} (${Date.now() - startedAt}ms)`);
+  }
+}
+
 async function _sendSoundStickerNow(targetJid, webpBuf, audioBuf, isAnimated, durationSec = 10) {
   const durSec = Math.max(0.5, Math.min(10, Number(durationSec) || 10));
   if (!sock || !state.connected) {
     throw new Error('WhatsApp no está conectado. Esperá a que figure Online · Conectado.');
   }
+  await refreshSignalSessionBeforeSend(targetJid);
   logEngine(`Enviando sticker a ${targetJid} (webp=${webpBuf.length}B, audio=${audioBuf ? audioBuf.length : 0}B, anim=${Boolean(isAnimated)})`);
 
   // Caso 1: Sticker sin audio (estático o WebP animado)

@@ -134,6 +134,7 @@ fun StikSoundApp() {
     val themeSettings by themeRepo.settingsFlow.collectAsState(initial = ThemeSettings())
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showOnboarding by remember { mutableStateOf(OnboardingPrefs.shouldShow(context)) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFloatIndex by remember { mutableFloatStateOf(0f) }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
@@ -1397,6 +1398,13 @@ fun StikSoundApp() {
                     }
                 }
             }
+            OnboardingTutorialOverlay(
+                visible = showOnboarding,
+                onFinish = {
+                    OnboardingPrefs.markSeen(context)
+                    showOnboarding = false
+                }
+            )
         }
     }
 }

@@ -53,27 +53,55 @@ fun computeRadialButtonCenters(
     if (count <= 0) return emptyList()
     val w = containerSize.width.toFloat().coerceAtLeast(1f)
     val h = containerSize.height.toFloat().coerceAtLeast(1f)
-    // Elegir dirección principal del arco hacia el espacio más libre
-    val baseCenterDeg = when {
-        anchor.y < h * 0.28f && anchor.x < w * 0.45f -> 45f
-        anchor.y < h * 0.28f && anchor.x >= w * 0.45f -> 135f
-        anchor.x < w * 0.30f -> -45f
-        anchor.x > w * 0.70f -> -135f
-        else -> -90f
+    val margin = (radiusPx * 0.42f).coerceAtLeast(36f)
+    val topMargin = (margin * 2.1f).coerceAtMost(h * 0.25f)
+
+    // Orientar el arco hacia el interior más libre cuando estás cerca de cualquier borde o esquina
+    val nearEdge = anchor.x < w * 0.34f || anchor.x > w * 0.66f || anchor.y < h * 0.30f || anchor.y > h * 0.78f
+    val baseCenterDeg = if (nearEdge) {
+        val dx = (w * 0.5f) - anchor.x
+        val dy = (h * 0.48f) - anchor.y
+        Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
+    } else {
+        -90f
     }
-    val spreadDeg = 126f
+
+    val spreadDeg = 138f
     val startDeg = baseCenterDeg - spreadDeg / 2f
     val stepDeg = if (count > 1) spreadDeg / (count - 1) else 0f
-    val margin = radiusPx * 0.48f
-    return List(count) { idx ->
+
+    val pts = MutableList(count) { idx ->
         val rad = Math.toRadians((startDeg + stepDeg * idx).toDouble())
-        val rawX = anchor.x + cos(rad).toFloat() * radiusPx
-        val rawY = anchor.y + sin(rad).toFloat() * radiusPx
-        Offset(
-            rawX.coerceIn(margin, (w - margin).coerceAtLeast(margin)),
-            rawY.coerceIn(margin, (h - margin).coerceAtLeast(margin))
-        )
+        val rx = (anchor.x + cos(rad).toFloat() * radiusPx).coerceIn(margin, (w - margin).coerceAtLeast(margin))
+        val ry = (anchor.y + sin(rad).toFloat() * radiusPx).coerceIn(topMargin, (h - margin).coerceAtLeast(topMargin))
+        Offset(rx, ry)
     }
+
+    // Solver iterativo de separación mínima garantizada: impide cualquier superposición en bordes/esquinas
+    val minDist = radiusPx * 0.68f
+    repeat(8) {
+        for (i in 0 until count) {
+            for (j in i + 1 until count) {
+                val dx = pts[j].x - pts[i].x
+                val dy = pts[j].y - pts[i].y
+                val dist = hypot(dx, dy)
+                if (dist < minDist) {
+                    val push = (minDist - dist) * 0.54f
+                    val nx = if (dist > 0.5f) dx / dist else 0f
+                    val ny = if (dist > 0.5f) dy / dist else 1f
+                    pts[i] = Offset(
+                        (pts[i].x - nx * push).coerceIn(margin, (w - margin).coerceAtLeast(margin)),
+                        (pts[i].y - ny * push).coerceIn(topMargin, (h - margin).coerceAtLeast(topMargin))
+                    )
+                    pts[j] = Offset(
+                        (pts[j].x + nx * push).coerceIn(margin, (w - margin).coerceAtLeast(margin)),
+                        (pts[j].y + ny * push).coerceIn(topMargin, (h - margin).coerceAtLeast(topMargin))
+                    )
+                }
+            }
+        }
+    }
+    return pts
 }
 
 fun findHoveredRadialIndex(
@@ -104,7 +132,7 @@ fun PinterestRadialMenuOverlay(
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
-    val radiusPx = with(density) { 86.dp.toPx() }
+    val radiusPx = with(density) { 96.dp.toPx() }
     val btnSizeDp = 54.dp
     val btnHalfPx = with(density) { (btnSizeDp / 2).toPx() }
 

@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as listItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -36,6 +37,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntSize
@@ -91,7 +93,15 @@ fun LibraryScreen(
     var selectedFolderId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var filterMode by remember { mutableIntStateOf(0) } // 0 = Todos, 1 = Con audio, 2 = Animados
-    var compactGrid by remember { mutableStateOf(false) } // false = 2 col (Pinterest), true = 3 col
+    val libContext = LocalContext.current
+    val libPrefs = remember(libContext) { libContext.getSharedPreferences("waudiosticker_library_prefs", android.content.Context.MODE_PRIVATE) }
+    // 0 = Compacto 3 col (por defecto al instalar), 1 = Cuadrícula 2 col, 2 = Lista
+    var viewMode by remember { mutableIntStateOf(libPrefs.getInt("library_view_mode", 0).coerceIn(0, 2)) }
+    fun cycleViewMode() {
+        val next = (viewMode + 1) % 3
+        viewMode = next
+        libPrefs.edit().putInt("library_view_mode", next).apply()
+    }
     var libSegment by remember { mutableIntStateOf(0) } // 0 = Stickers, 1 = Carpetas
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
@@ -111,7 +121,7 @@ fun LibraryScreen(
     var radialHoveredIdx by remember { mutableIntStateOf(-1) }
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val radialRadiusPx = with(density) { 86.dp.toPx() }
+    val radialRadiusPx = with(density) { 96.dp.toPx() }
     val radialHitPx = with(density) { 44.dp.toPx() }
 
     val radialActions = listOf(
@@ -352,14 +362,18 @@ fun LibraryScreen(
                         item {
                             Surface(
                                 shape = CircleShape,
-                                color = if (compactGrid) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier.size(34.dp).clip(CircleShape).clickable { compactGrid = !compactGrid }
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(34.dp).clip(CircleShape).clickable { cycleViewMode() }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = if (compactGrid) Icons.Rounded.GridView else Icons.Rounded.Apps,
-                                        contentDescription = tr("Cambiar cuadrícula", "Toggle grid"),
-                                        tint = if (compactGrid) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        imageVector = when (viewMode) {
+                                            0 -> Icons.Rounded.Apps
+                                            1 -> Icons.Rounded.GridView
+                                            else -> Icons.Rounded.ViewAgenda
+                                        },
+                                        contentDescription = tr("Cambiar vista", "Switch view"),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -444,11 +458,12 @@ fun LibraryScreen(
 
             // Contenido principal con transición suave entre Carpetas (Boards 3-en-1) y Stickers (Masonry)
             AnimatedContent(
-                targetState = Triple(libSegment, selectedFolder?.id, compactGrid),
+                targetState = Triple(libSegment, selectedFolder?.id, viewMode),
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
                 modifier = Modifier.weight(1f),
                 label = "pinterest_lib_content"
-            ) { (seg, fldId, isCompact) ->
+            ) { (seg, fldId, activeViewMode) ->
+                val isCompact = activeViewMode == 0
                 if (seg == 1 && fldId == null) {
                     val visibleFolders = remember(folders, searchQuery) {
                         val q = searchQuery.trim().lowercase()
@@ -567,6 +582,152 @@ fun LibraryScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                } else if (activeViewMode == 2) {
+                    // MODO LISTA (tercera opción de vista, con envío rápido, selección múltiple y menú radial)
+                    LazyColumn(
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 120.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        listItems(filtered, key = { it.id }) { item ->
+                            val isSelected = item.id in selectedIds
+                            val isRadialActive = radialTarget?.id == item.id
+                            val bmp = remember(item.imagePath) { runCatching { BitmapFactory.decodeFile(item.imagePath) }.getOrNull() }
+                            val folderName = remember(item.folderId, folders) {
+                                item.folderId?.let { fid -> folders.firstOrNull { it.id == fid }?.name }
+                            }
+                            var rowTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
+                            val rowScale by animateFloatAsState(
+                                targetValue = if (isRadialActive || isSelected) 0.97f else 1f,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                                label = "list_scale"
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer { scaleX = rowScale; scaleY = rowScale }
+                                    .onGloballyPositioned { coords -> rowTopLeftInRoot = coords.positionInRoot() }
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable {
+                                        if (selectedIds.isNotEmpty()) {
+                                            selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                                        } else {
+                                            viewerItem = item
+                                        }
+                                    }
+                                    .pointerInput(item.id, selectedIds.isNotEmpty()) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { localOffset ->
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                val anchorInBox = rowTopLeftInRoot - rootTopLeft + localOffset
+                                                radialTarget = item
+                                                radialAnchor = anchorInBox
+                                                radialPointer = anchorInBox
+                                                radialHoveredIdx = -1
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                val nextPtr = radialPointer + dragAmount
+                                                radialPointer = nextPtr
+                                                val centers = computeRadialButtonCenters(radialAnchor, rootSize, radialActions.size, radialRadiusPx)
+                                                val nextHover = findHoveredRadialIndex(nextPtr, centers, radialHitPx)
+                                                if (nextHover != radialHoveredIdx && nextHover != -1) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                radialHoveredIdx = nextHover
+                                            },
+                                            onDragEnd = {
+                                                val chosen = radialActions.getOrNull(radialHoveredIdx)
+                                                val tgt = radialTarget
+                                                radialTarget = null
+                                                radialHoveredIdx = -1
+                                                if (chosen != null && tgt != null) {
+                                                    when (chosen.id) {
+                                                        "send" -> onSendItem(tgt)
+                                                        "folder" -> moveDialogItem = tgt
+                                                        "select" -> selectedIds = selectedIds + tgt.id
+                                                        "delete" -> onDeleteItem(tgt)
+                                                    }
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                radialTarget = null
+                                                radialHoveredIdx = -1
+                                            }
+                                        )
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(58.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (bmp != null) {
+                                            Image(
+                                                bitmap = bmp.asImageBitmap(),
+                                                contentDescription = item.title,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize().padding(4.dp)
+                                            )
+                                        }
+                                        if (isSelected) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(20.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(13.dp))
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            text = item.title.ifBlank { "Sticker" },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val tags = buildList {
+                                            if (item.type == StickerType.SOUND_VIDEO) {
+                                                add(if (item.durationSec > 0f) "0:%02d".format(item.durationSec.toInt().coerceAtLeast(1)) else "Animado")
+                                            }
+                                            if (item.audioPath != null) add(tr("Con audio", "Audio"))
+                                            if (!folderName.isNullOrBlank()) add(folderName)
+                                        }
+                                        Text(
+                                            text = if (tags.isEmpty()) tr("Estático", "Static") else tags.joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = { onSendItem(item) }, modifier = Modifier.size(34.dp)) {
+                                        Icon(Icons.Rounded.Send, tr("Enviar", "Send"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(onClick = { sheetItem = item }, modifier = Modifier.size(32.dp)) {
+                                        Icon(Icons.Rounded.MoreHoriz, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
                         }
                     }
                 } else {
