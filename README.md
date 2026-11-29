@@ -12,7 +12,7 @@
 
 ## 1. Descripción
 
-**WAudioSticker** (`com.stiksound.studio`, versión **16.0.0** / `versionCode = 71`) es una aplicación Android escrita en **Kotlin + Jetpack Compose (Material 3)** que integra un motor autónomo de **Node.js + Baileys** (`nodejs-mobile`) directamente en el dispositivo. Permite crear, editar, organizar y enviar stickers estáticos, animados y **stickers con audio sincronizado** a WhatsApp, además de operar un bot público en segundo plano sin depender de servidores externos.
+**WAudioSticker** (`com.waudiosticker`, versión **16.0.0** / `versionCode = 71`) es una aplicación Android escrita en **Kotlin + Jetpack Compose (Material 3)** que integra un motor autónomo de **Node.js + Baileys** (`nodejs-mobile`) directamente en el dispositivo. Permite crear, editar, organizar y enviar stickers estáticos, animados y **stickers con audio sincronizado** a WhatsApp, además de operar un bot público en segundo plano sin depender de servidores externos.
 
 ## 2. Características principales
 
