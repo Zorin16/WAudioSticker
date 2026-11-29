@@ -1,0 +1,255 @@
+package com.stiksound.studio.engine
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+
+/**
+ * Micro-servidor local en 127.0.0.1:8788 para que el Bot Público (Node.js)
+ * convierta imágenes a WebP 512x512 con EXIF y videos a WebP animado + Opus
+ * usando el mismo motor rápido nativo de Android.
+ */
+object LocalBotMediaServer {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var running = false
+    private var serverSocket: ServerSocket? = null
+
+    fun ensureStarted(context: Context) {
+        if (running) return
+        running = true
+        val appCtx = context.applicationContext
+        scope.launch {
+            while (running) {
+                try {
+                    val ss = ServerSocket().apply {
+                        reuseAddress = true
+                        bind(java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), 8788), 32)
+                    }
+                    serverSocket = ss
+                    AppLogger.log("BOT_WORKER", "Media worker activo en 127.0.0.1:8788 (proceso Foreground)")
+                    while (running && !ss.isClosed) {
+                        val client = ss.accept()
+                        launch { handleClient(appCtx, client) }
+                    }
+                } catch (e: Throwable) {
+                    if (!running) break
+                    AppLogger.log("BOT_WORKER", "Reintentando bind 127.0.0.1:8788: ${e.message}")
+                    kotlinx.coroutines.delay(500)
+                } finally {
+                    runCatching { serverSocket?.close() }
+                    serverSocket = null
+                }
+            }
+        }
+    }
+
+    fun stop() {
+        running = false
+        runCatching { serverSocket?.close() }
+        serverSocket = null
+    }
+
+    private suspend fun handleClient(context: Context, socket: Socket) {
+        val pm = runCatching { context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager }.getOrNull()
+        val wakeLock = runCatching {
+            pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "WAudioSticker:BotMediaWorker")?.apply {
+                setReferenceCounted(false)
+                acquire(120_000L)
+            }
+        }.getOrNull()
+        val wifiLock = runCatching {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+            val mode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            wm?.createWifiLock(mode, "WAudioSticker:BotWifiWorker")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
+        val prevPriority = runCatching { android.os.Process.getThreadPriority(android.os.Process.myTid()) }.getOrDefault(0)
+        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_MORE_FAVORABLE) }
+        try {
+        socket.use { s ->
+            val reader = BufferedReader(InputStreamReader(s.getInputStream()))
+            val requestStartedAt = System.currentTimeMillis()
+            val reqLine = reader.readLine() ?: return
+            val path = reqLine.split(" ").getOrNull(1) ?: "/"
+            AppLogger.log("BOT_HTTP_START", "Ruta=$path; remote=${s.remoteSocketAddress}; request=$reqLine")
+            var contentLength = 0
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (line.isBlank()) break
+                if (line.startsWith("Content-Length:", ignoreCase = true)) {
+                    contentLength = line.substringAfter(":").trim().toIntOrNull() ?: 0
+                }
+            }
+            val bodyChars = CharArray(contentLength)
+            var read = 0
+            while (read < contentLength) {
+                val r = reader.read(bodyChars, read, contentLength - read)
+                if (r <= 0) break
+                read += r
+            }
+            val bodyJson = runCatching { JSONObject(String(bodyChars)) }.getOrDefault(JSONObject())
+            AppLogger.log("BOT_HTTP_BODY", "Ruta=$path; contentLength=$contentLength; bytesLeidos=$read")
+
+            val respJson = runCatching {
+                when (path) {
+                    "/convert-image" -> {
+                        val inFile = File(bodyJson.optString("inputPath"))
+                        if (!inFile.exists()) error("Imagen temporal no encontrada")
+                        val mode = bodyJson.optString("mode", "normal")
+                        val raw = BitmapFactory.decodeFile(inFile.absolutePath) ?: error("Imagen inválida")
+                        val cfg = StickerEditConfig(
+                            cropMode = if (mode == "circle") CropMode.CIRCLE else CropMode.SQUARE
+                        )
+                        val rendered = StickerImageProcessor.renderFinalSticker(raw, cfg)
+                        raw.recycle()
+                        val outFile = StickerImageProcessor.saveAsWebP(context, rendered, "bot_out_${System.currentTimeMillis()}.webp", "WAudioSticker", "WAudioSticker", "")
+                        rendered.recycle()
+                        JSONObject().put("ok", true).put("webpPath", outFile.absolutePath)
+                    }
+                    "/probe-video" -> {
+                        val inFile = File(bodyJson.optString("inputPath"))
+                        if (!inFile.exists()) error("Video temporal no encontrado")
+                        val durationSec = runCatching {
+                            val mmr = android.media.MediaMetadataRetriever()
+                            mmr.setDataSource(inFile.absolutePath)
+                            val ms = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 5000L
+                            mmr.release()
+                            (ms / 1000.0).coerceAtLeast(0.5)
+                        }.getOrDefault(5.0)
+                        JSONObject().put("ok", true).put("durationSec", durationSec)
+                    }
+                    "/convert-video" -> {
+                        val inFile = File(bodyJson.optString("inputPath"))
+                        if (!inFile.exists()) error("Video temporal no encontrado")
+                        val withSound = bodyJson.optBoolean("withSound", true)
+                        val mode = bodyJson.optString("mode", "normal")
+                        AppLogger.log("BOT_VIDEO_START", "Entrada=${inFile.name}; size=${inFile.length()}B; withSound=$withSound; mode=$mode")
+                        val cfg = StickerEditConfig(
+                            cropMode = if (mode == "circle") CropMode.CIRCLE else CropMode.SQUARE
+                        )
+                        val uri = Uri.fromFile(inFile)
+                        val mediaDurationSec = runCatching {
+                            val mmr = android.media.MediaMetadataRetriever()
+                            try {
+                                mmr.setDataSource(inFile.absolutePath)
+                                val ms = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 10000L
+                                (ms / 1000f).coerceAtLeast(0.5f)
+                            } finally {
+                                mmr.release()
+                            }
+                        }.getOrDefault(10f).coerceAtLeast(0.5f)
+                        val requestedStart = bodyJson.optDouble("startSec", 0.0).toFloat().coerceAtLeast(0f)
+                        val startSec = requestedStart.coerceAtMost((mediaDurationSec - 0.5f).coerceAtLeast(0f))
+                        val reqEnd = bodyJson.optDouble("endSec", -1.0).toFloat()
+                        val maxEndSec = minOf(mediaDurationSec, startSec + 10f)
+                        val endSec = if (reqEnd > startSec + 0.4f) {
+                            reqEnd.coerceAtMost(maxEndSec)
+                        } else {
+                            maxEndSec
+                        }
+                        val segDur = (endSec - startSec).coerceIn(0.5f, 10f)
+                        val botMotorV2 = runCatching { File(context.filesDir, "bot_motor_v2.flag").readText().trim() == "1" }.getOrDefault(false)
+                        val (webp, syncedOpus) = if (botMotorV2 && SimpleStickerNativeEncoder.isAvailable()) {
+                            // Motor v2 completo (Simple-Sticker): audio MediaCodec primero (para sound-sha256) y luego AnimatedWebpEncoder
+                            val v2Audio = if (withSound) {
+                                runCatching {
+                                    SimpleStickerNativeEncoder.extractAudioWithMotorV2(context, uri, startSec, segDur, isBotJob = true)
+                                }.getOrNull()
+                            } else null
+                            val v2Webp = SimpleStickerNativeEncoder.convertVideoOrGifWithMotorV2(
+                                context, uri, false, startSec, endSec, cfg, "WAudioSticker", "WAudioSticker", "",
+                                isBotJob = true, withAudioPreset = (v2Audio != null), audioOggForSha256 = v2Audio
+                            )
+                            v2Webp to v2Audio
+                        } else {
+                            coroutineScope {
+                                val webpDef = async {
+                                    FFmpegMediaConverter.convertVideoOrGifToAnimatedWebP(
+                                        context, uri, false, startSec, endSec, cfg, "WAudioSticker", "WAudioSticker", "",
+                                        useMotorV2 = false, isBotJob = true
+                                    )
+                                }
+                                val opusDef = if (withSound) {
+                                    async {
+                                        runCatching {
+                                            FFmpegMediaConverter.extractSyncedOpusFromVideo(context, uri, startSec, segDur)
+                                        }.getOrNull()
+                                    }
+                                } else null
+                                val w = webpDef.await()
+                                if (withSound) StickerProcessTracker.update("Bot · Audio", "${"%.1f".format(segDur)} s", 0.90f, isBot = true)
+                                val a = opusDef?.await()
+                                w to a
+                            }
+                        }
+                        val audioPath = if (syncedOpus != null && syncedOpus.exists()) syncedOpus.absolutePath else ""
+                        val botElapsed = System.currentTimeMillis() - requestStartedAt
+                        AppLogger.log("BOT_VIDEO_DONE", "OK · WebP=${webp.length()}B; Opus=${syncedOpus?.length() ?: 0L}B; duración=${"%.2f".format(segDur)}s; total=${botElapsed}ms")
+                        StickerProcessTracker.complete("Bot · Sticker enviado", "${webp.length() / 1024} KiB", isBot = true)
+                        JSONObject().put("ok", true).put("webpPath", webp.absolutePath).put("audioPath", audioPath).put("durationSec", segDur.toDouble())
+                    }
+                    "/convert-image-audio" -> {
+                        val imgFile = File(bodyJson.optString("imagePath"))
+                        val audFile = File(bodyJson.optString("audioPath"))
+                        if (!imgFile.exists() || !audFile.exists()) error("Falta imagen o audio temporal")
+                        val raw = BitmapFactory.decodeFile(imgFile.absolutePath) ?: error("Imagen inválida")
+                        val rendered = StickerImageProcessor.renderFinalSticker(raw, StickerEditConfig())
+                        raw.recycle()
+                        val outWebp = StickerImageProcessor.saveAsWebP(context, rendered, "bot_sa_${System.currentTimeMillis()}.webp", "WAudioSticker", "WAudioSticker", "")
+                        rendered.recycle()
+                        val audioDurationSec = runCatching {
+                            val mmr = android.media.MediaMetadataRetriever()
+                            try {
+                                mmr.setDataSource(audFile.absolutePath)
+                                val ms = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 10000L
+                                (ms / 1000f).coerceIn(0.5f, 10f)
+                            } finally {
+                                mmr.release()
+                            }
+                        }.getOrDefault(10f).coerceIn(0.5f, 10f)
+                        val opus = FFmpegMediaConverter.convertAudioToWhatsAppOpus(context, audFile, audioDurationSec)
+                        JSONObject().put("ok", true).put("webpPath", outWebp.absolutePath).put("audioPath", opus.absolutePath).put("durationSec", audioDurationSec.toDouble())
+                    }
+                    else -> JSONObject().put("ok", false).put("error", "Ruta desconocida")
+                }
+            }.getOrElse { error ->
+                AppLogger.error("BOT_HTTP_ERROR", "Falló la ruta $path", error)
+                StickerProcessTracker.fail("Bot · Error", error.message ?: error.javaClass.simpleName, isBot = true)
+                JSONObject().put("ok", false).put("error", error.message ?: "Error interno")
+            }
+
+            val bytes = respJson.toString().toByteArray(Charsets.UTF_8)
+            AppLogger.log("BOT_HTTP_DONE", "Ruta=$path; total=${System.currentTimeMillis() - requestStartedAt}ms; response=${bytes.size}B; ok=${respJson.optBoolean("ok", false)}")
+            val crlf = "${13.toChar()}${10.toChar()}"
+            val httpResp = "HTTP/1.1 200 OK${crlf}Content-Type: application/json${crlf}Content-Length: ${bytes.size}${crlf}Connection: close${crlf}${crlf}"
+            s.getOutputStream().write(httpResp.toByteArray(Charsets.US_ASCII))
+            s.getOutputStream().write(bytes)
+            s.getOutputStream().flush()
+        }
+        } finally {
+            runCatching { android.os.Process.setThreadPriority(prevPriority) }
+            runCatching { if (wifiLock?.isHeld == true) wifiLock.release() }
+            runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
+        }
+    }
+}

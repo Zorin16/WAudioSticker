@@ -1,0 +1,986 @@
+/**
+ * WAudioSticker v16.0.0 — Motor WhatsApp Autónomo Estable (Node.js Mobile + Baileys)
+ * - Protegido con uncaughtException/unhandledRejection para no caerse nunca
+ * - Log persistente en stiksound_engine.log + endpoint GET /logs
+ * - Mutex de reconexión para evitar sockets duplicados
+ * - Envío estable de stickers estáticos y stickers con sonido
+ */
+const nodeCrypto = require('crypto');
+if (!globalThis.crypto) {
+  globalThis.crypto = nodeCrypto.webcrypto;
+}
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = 8787;
+const DATA_DIR = process.env.STIKSOUND_DATA_DIR || __dirname;
+const os = require('os');
+const AUTH_DIR = path.join(DATA_DIR, 'wa_auth');
+const APP_TMP = path.join(DATA_DIR, 'tmp');
+const LOG_FILE = path.join(DATA_DIR, 'stiksound_engine.log');
+fs.mkdirSync(AUTH_DIR, { recursive: true });
+fs.mkdirSync(APP_TMP, { recursive: true });
+process.env.TMPDIR = APP_TMP;
+process.env.TMP = APP_TMP;
+process.env.TEMP = APP_TMP;
+os.tmpdir = () => APP_TMP;
+
+const logLines = [];
+function logEngine(msg) {
+  const line = `[${new Date().toISOString().slice(11, 23)}] ${msg}`;
+  logLines.push(line);
+  while (logLines.length > 500) logLines.shift();
+  try { fs.writeFileSync(LOG_FILE, logLines.join('\n') + '\n', 'utf8'); } catch (_) {}
+}
+
+process.on('uncaughtException', (err) => {
+  logEngine('UNCAUGHT: ' + (err && err.stack ? err.stack : String(err)));
+});
+process.on('unhandledRejection', (reason) => {
+  logEngine('UNHANDLED: ' + (reason && reason.stack ? reason.stack : String(reason)));
+});
+
+let sock = null;
+let reconnecting = false;
+const sentMessagesCache = new Map();
+let state = {
+  connected: false,
+  connecting: false,
+  jid: null,
+  pairingCode: null,
+  lastError: null,
+  botModeEnabled: false,
+  botHandledCount: 0
+};
+
+let _baileysMod = null;
+async function loadBaileys() {
+  if (!_baileysMod) {
+    _baileysMod = await import('@whiskeysockets/baileys');
+  }
+  return _baileysMod;
+}
+
+async function initWhatsApp(phoneForPairing) {
+  if (reconnecting && !phoneForPairing) {
+    logEngine('Reconexión ya en curso, omitiendo duplicado.');
+    return null;
+  }
+  reconnecting = true;
+  try {
+    const baileys = await loadBaileys();
+    await loadCoelhoModule().catch((e) => logEngine('Aviso coelho init: ' + e.message));
+    const makeWASocket = baileys.default || baileys.makeWASocket;
+    const {
+      useMultiFileAuthState,
+      makeCacheableSignalKeyStore,
+      fetchLatestBaileysVersion,
+      fetchLatestWaWebVersion,
+      DisconnectReason,
+      Browsers
+    } = baileys;
+
+    const pinoMod = await import('pino').catch(() => null);
+    const pino = pinoMod ? (pinoMod.default || pinoMod) : (() => ({
+      level: 'silent', trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {}, child() { return this; }
+    }));
+
+    if (sock) {
+      try { sock.ev.removeAllListeners(); sock.end(undefined); } catch (_) {}
+      sock = null;
+    }
+
+    if (phoneForPairing) {
+      logEngine('Iniciando vinculación nueva para ' + phoneForPairing);
+      try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch (_) {}
+      fs.mkdirSync(AUTH_DIR, { recursive: true });
+    }
+
+    state.connecting = true;
+    state.connected = false;
+    state.lastError = null;
+
+    const { state: authState, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+
+    let version = [2, 3000, 1023223821];
+    try {
+      if (typeof fetchLatestWaWebVersion === 'function') {
+        const res = await fetchLatestWaWebVersion({});
+        if (res && res.version) version = res.version;
+      } else if (typeof fetchLatestBaileysVersion === 'function') {
+        const res = await fetchLatestBaileysVersion();
+        if (res && res.version) version = res.version;
+      }
+    } catch (e) {
+      logEngine('Aviso versión WA Web: ' + e.message);
+    }
+
+    const canonicalBrowser = (Browsers && typeof Browsers.ubuntu === 'function')
+      ? Browsers.ubuntu('Chrome')
+      : ['Ubuntu', 'Chrome', '20.0.04'];
+
+    const retryMap = new Map();
+    const msgRetryCounterCache = {
+      get: (k) => retryMap.get(k),
+      set: (k, v) => retryMap.set(k, v),
+      del: (k) => retryMap.delete(k),
+      flushAll: () => retryMap.clear()
+    };
+
+    const silentLogger = pino({ level: 'silent' });
+    const cachedAuth = (typeof makeCacheableSignalKeyStore === 'function')
+      ? { creds: authState.creds, keys: makeCacheableSignalKeyStore(authState.keys, silentLogger) }
+      : authState;
+
+    sock = makeWASocket({
+      version,
+      auth: cachedAuth,
+      logger: silentLogger,
+      printQRInTerminal: false,
+      browser: canonicalBrowser,
+      syncFullHistory: false,
+      markOnlineOnConnect: false,
+      msgRetryCounterCache,
+      getMessage: async (key) => {
+        const id = key && key.id;
+        const cached = id ? sentMessagesCache.get(id) : undefined;
+        logEngine(`[RETRY] getMessage(${id || '?'}) -> ${cached ? 'HIT' : 'MISS'}`);
+        return cached;
+      }
+    });
+
+    function cacheSentMsg(id, msg) {
+      if (!id || !msg) return;
+      sentMessagesCache.set(id, msg);
+      if (sentMessagesCache.size > 400) {
+        const oldest = sentMessagesCache.keys().next().value;
+        sentMessagesCache.delete(oldest);
+      }
+    }
+
+    // Interceptar relayMessage y sendMessage para evitar "Esperando mensaje..." en reintentos Signal
+    const origRelay = sock.relayMessage.bind(sock);
+    sock.relayMessage = async (jid, message, opts = {}) => {
+      if (opts && opts.messageId && message) cacheSentMsg(opts.messageId, message);
+      const msgId = await origRelay(jid, message, opts);
+      cacheSentMsg((opts && opts.messageId) || msgId, message);
+      return msgId;
+    };
+    const origSendMessage = sock.sendMessage.bind(sock);
+    sock.sendMessage = async (jid, content, opts) => {
+      const sent = await origSendMessage(jid, content, opts);
+      if (sent && sent.key && sent.key.id && sent.message) {
+        cacheSentMsg(sent.key.id, sent.message);
+      }
+      return sent;
+    };
+
+    sock.ev.on('creds.update', async () => {
+      try { await saveCreds(); } catch (e) { logEngine('Error saveCreds: ' + e.message); }
+    });
+
+    // Helper HTTP hacia el worker multimedia nativo de Kotlin (127.0.0.1:8788)
+    function callLocalMediaWorker(endpoint, payloadObj) {
+      return new Promise((resolve, reject) => {
+        const data = JSON.stringify(payloadObj);
+        const req = http.request({
+          hostname: '127.0.0.1',
+          port: 8788,
+          path: endpoint,
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) },
+          timeout: 90000
+        }, (res) => {
+          let raw = '';
+          res.on('data', (c) => (raw += c));
+          res.on('end', () => {
+            try {
+              const parsed = JSON.parse(raw || '{}');
+              if (res.statusCode >= 200 && res.statusCode < 300 && parsed.ok) resolve(parsed);
+              else reject(new Error(parsed.error || ('Worker HTTP ' + res.statusCode)));
+            } catch (e) { reject(e); }
+          });
+        });
+        req.on('error', reject);
+        req.on('timeout', () => { req.destroy(); reject(new Error('Timeout en worker multimedia')); });
+        req.write(data);
+        req.end();
+      });
+    }
+
+    // Estado temporal para flujo !sa (imagen esperando audio por 90s)
+    const pendingAudioForImage = new Map();
+    const botSentIds = new Set();
+    function trackBotSent(res) {
+      try {
+        const id = res && res.key && res.key.id;
+        if (id) {
+          botSentIds.add(id);
+          if (botSentIds.size > 250) {
+            const first = botSentIds.values().next().value;
+            botSentIds.delete(first);
+          }
+        }
+      } catch (_) {}
+    }
+
+    function unwrapMessage(raw) {
+      let cur = raw;
+      for (let i = 0; i < 6 && cur; i++) {
+        if (cur.ephemeralMessage && cur.ephemeralMessage.message) { cur = cur.ephemeralMessage.message; continue; }
+        if (cur.viewOnceMessage && cur.viewOnceMessage.message) { cur = cur.viewOnceMessage.message; continue; }
+        if (cur.viewOnceMessageV2 && cur.viewOnceMessageV2.message) { cur = cur.viewOnceMessageV2.message; continue; }
+        if (cur.viewOnceMessageV2Extension && cur.viewOnceMessageV2Extension.message) { cur = cur.viewOnceMessageV2Extension.message; continue; }
+        if (cur.documentWithCaptionMessage && cur.documentWithCaptionMessage.message) { cur = cur.documentWithCaptionMessage.message; continue; }
+        if (cur.editedMessage && cur.editedMessage.message) { cur = cur.editedMessage.message; continue; }
+        break;
+      }
+      return cur;
+    }
+
+    // Modo Bot Público v7.0: !s, !sa (imagen+audio), !mudo, !sc, !sf, !ping, !ayuda (funciona en chats propios, grupos, @lid y mensajes temporales)
+    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+      if (!state.botModeEnabled) return;
+      if (type !== 'notify' && type !== 'append') return;
+      if (!Array.isArray(messages)) return;
+
+      for (const m of messages) {
+        try {
+          if (!m || !m.message || !m.key) continue;
+          if (m.key.id && botSentIds.has(m.key.id)) continue;
+          const remoteJid = m.key.remoteJid;
+          if (!remoteJid || remoteJid === 'status@broadcast') continue;
+          const senderKey = (m.key.participant || remoteJid) + '|' + remoteJid;
+
+          const msgContent = unwrapMessage(m.message);
+          if (!msgContent) continue;
+
+          const caption = (
+            msgContent.conversation ||
+            msgContent.extendedTextMessage?.text ||
+            msgContent.imageMessage?.caption ||
+            msgContent.videoMessage?.caption ||
+            ''
+          ).trim().toLowerCase();
+
+          // Paso 2 del comando !sa: audio o nota de voz tras enviar la imagen
+          if (msgContent.audioMessage && pendingAudioForImage.has(senderKey)) {
+            const pending = pendingAudioForImage.get(senderKey);
+            pendingAudioForImage.delete(senderKey);
+            clearTimeout(pending.timer);
+            const baileys = await loadBaileys();
+            const { downloadMediaMessage } = baileys;
+            const tmpAud = path.join(APP_TMP, `bot_aud_${Date.now()}.ogg`);
+            let outWebpPath = null;
+            let outAudioPath = null;
+            try {
+              const audBuf = await downloadMediaMessage({ key: m.key, message: msgContent }, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
+              fs.writeFileSync(tmpAud, audBuf);
+              const converted = await callLocalMediaWorker('/convert-image-audio', {
+                imagePath: pending.imagePath,
+                audioPath: tmpAud
+              });
+              outWebpPath = converted.webpPath;
+              outAudioPath = converted.audioPath;
+              const webpBuf = fs.readFileSync(outWebpPath);
+              const opusBuf = fs.readFileSync(outAudioPath);
+              await sendSoundSticker(remoteJid, webpBuf, opusBuf, false, Number(converted.durationSec) || 10);
+              state.botHandledCount++;
+              logEngine(`[BOT] !sa (imagen + audio) enviado a ${remoteJid}`);
+            } finally {
+              for (const f of [pending.imagePath, tmpAud, outWebpPath, outAudioPath]) {
+                try { if (f && fs.existsSync(f)) fs.unlinkSync(f); } catch (_) {}
+              }
+            }
+            continue;
+          }
+
+          if (caption === '!ayuda' || caption === '!help') {
+            const r = await sock.sendMessage(remoteJid, {
+              text: '*WAudioSticker Bot*\n• *!s* / *!sticker* → Foto o video (con sonido) a sticker\n• *!sp* / *!partes* → Video largo en varios stickers de 10s (ej. 1 min = 6)\n• *!sa* → Imagen estática + audio (en 2 pasos)\n• *!mudo* → Video a sticker animado sin audio\n• *!sc* → Sticker circular (foto o video)\n• *!ping* → Estado del bot'
+            }, { quoted: m });
+            trackBotSent(r);
+            continue;
+          }
+          if (caption === '!ping') {
+            const r = await sock.sendMessage(remoteJid, { text: `🟢 *Bot activo* — ${state.botHandledCount} stickers creados` }, { quoted: m });
+            trackBotSent(r);
+            continue;
+          }
+
+          const cmdList = ['!sp', '!partes', '!serie', '!s', '/s', '!sticker', '!sa', '!sc', '!mudo'];
+          const matchedCmd = cmdList.find((c) => caption === c || caption.startsWith(c + ' '));
+          if (!matchedCmd) continue;
+
+          logEngine(`[BOT] Comando ${matchedCmd} recibido en ${remoteJid}`);
+
+          const ctxInfo = msgContent.extendedTextMessage?.contextInfo || msgContent.imageMessage?.contextInfo || msgContent.videoMessage?.contextInfo;
+          const quotedRaw = ctxInfo?.quotedMessage ? unwrapMessage(ctxInfo.quotedMessage) : null;
+          const quotedKey = {
+            remoteJid,
+            fromMe: false,
+            id: ctxInfo?.stanzaId || m.key.id,
+            participant: ctxInfo?.participant || undefined
+          };
+
+          const imgMsg = msgContent.imageMessage
+            ? { key: m.key, message: msgContent }
+            : (quotedRaw?.imageMessage ? { key: quotedKey, message: quotedRaw } : null);
+          const vidMsg = msgContent.videoMessage
+            ? { key: m.key, message: msgContent }
+            : (quotedRaw?.videoMessage ? { key: quotedKey, message: quotedRaw } : null);
+
+          // Flujo !sa (Paso 1): guardar imagen temporal y pedir el audio
+          if (matchedCmd === '!sa') {
+            if (!imgMsg) {
+              const r = await sock.sendMessage(remoteJid, { text: 'Enviá o respondé a una *imagen* con !sa para agregarle audio.' }, { quoted: m });
+              trackBotSent(r);
+              continue;
+            }
+            const baileys = await loadBaileys();
+            const { downloadMediaMessage } = baileys;
+            const tmpImg = path.join(APP_TMP, `bot_sa_img_${Date.now()}.jpg`);
+            const imgBuf = await downloadMediaMessage(imgMsg, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
+            fs.writeFileSync(tmpImg, imgBuf);
+            if (pendingAudioForImage.has(senderKey)) {
+              const old = pendingAudioForImage.get(senderKey);
+              clearTimeout(old.timer);
+              try { fs.unlinkSync(old.imagePath); } catch (_) {}
+            }
+            const timer = setTimeout(() => {
+              pendingAudioForImage.delete(senderKey);
+              try { if (fs.existsSync(tmpImg)) fs.unlinkSync(tmpImg); } catch (_) {}
+            }, 90000);
+            pendingAudioForImage.set(senderKey, { imagePath: tmpImg, timer });
+            const r = await sock.sendMessage(remoteJid, {
+              text: 'Imagen recibida ✅ Ahora enviá un *audio o nota de voz* (máx. 10s) para unirlo al sticker.'
+            }, { quoted: m });
+            trackBotSent(r);
+            continue;
+          }
+
+          if (!imgMsg && !vidMsg) {
+            const r = await sock.sendMessage(remoteJid, { text: 'Enviá o respondé a una foto o video con !s, !sp, !sa, !mudo o !sc.' }, { quoted: m });
+            trackBotSent(r);
+            continue;
+          }
+
+          const baileys = await loadBaileys();
+          const { downloadMediaMessage } = baileys;
+          const tmpIn = path.join(APP_TMP, `bot_in_${Date.now()}.${vidMsg ? 'mp4' : 'jpg'}`);
+          let outWebpPath = null;
+          let outAudioPath = null;
+          try {
+            const mediaBuf = await downloadMediaMessage(vidMsg || imgMsg, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
+            fs.writeFileSync(tmpIn, mediaBuf);
+            const mode = matchedCmd === '!sc' ? 'circle' : (matchedCmd === '!sf' ? 'nobg' : 'normal');
+
+            const isSeriesCmd = (matchedCmd === '!sp' || matchedCmd === '!partes' || matchedCmd === '!serie');
+            if (isSeriesCmd && !vidMsg) {
+              const r = await sock.sendMessage(remoteJid, { text: 'Enviá o respondé a un *video* con !sp para dividirlo automáticamente en stickers de 10s.' }, { quoted: m });
+              trackBotSent(r);
+            } else if (vidMsg && isSeriesCmd) {
+              const isSeriesMuted = caption.includes('mudo');
+              const probed = await callLocalMediaWorker('/probe-video', { inputPath: tmpIn });
+              const rawSec = Number(probed.durationSec || 10);
+              const totalSec = Math.min(120, Math.max(1, rawSec));
+              const chunkSec = 10;
+              const totalParts = Math.max(1, Math.ceil(Math.max(0.5, totalSec - 0.35) / chunkSec));
+              const infoMsg = await sock.sendMessage(remoteJid, {
+                text: `Dividiendo video (${Math.round(totalSec)}s) en *${totalParts} ${totalParts === 1 ? 'sticker' : 'stickers'}* de 10s${isSeriesMuted ? ' (mudo)' : ' con audio'}...`
+              }, { quoted: m });
+              trackBotSent(infoMsg);
+              logEngine(`[BOT] !sp iniciado: ${totalSec.toFixed(1)}s -> ${totalParts} partes para ${remoteJid}`);
+              for (let p = 0; p < totalParts; p++) {
+                const startSec = p * chunkSec;
+                const endSec = Math.min(totalSec, startSec + chunkSec);
+                if (endSec - startSec < 0.5) break;
+                let partWebp = null;
+                let partAudio = null;
+                try {
+                  const conv = await callLocalMediaWorker('/convert-video', {
+                    inputPath: tmpIn,
+                    withSound: !isSeriesMuted,
+                    mode: 'normal',
+                    startSec,
+                    endSec
+                  });
+                  partWebp = conv.webpPath;
+                  partAudio = conv.audioPath || null;
+                  const webpBuf = fs.readFileSync(partWebp);
+                  if (isSeriesMuted || !partAudio || !fs.existsSync(partAudio)) {
+                    const r = await sock.sendMessage(remoteJid, { sticker: webpBuf });
+                    trackBotSent(r);
+                  } else {
+                    const audioBuf = fs.readFileSync(partAudio);
+                    await sendSoundSticker(remoteJid, webpBuf, audioBuf, true, endSec - startSec);
+                  }
+                  state.botHandledCount++;
+                  logEngine(`[BOT] !sp parte ${p + 1}/${totalParts} enviada a ${remoteJid}`);
+                } finally {
+                  for (const pf of [partWebp, partAudio]) {
+                    try { if (pf && fs.existsSync(pf)) fs.unlinkSync(pf); } catch (_) {}
+                  }
+                }
+                if (p < totalParts - 1) await new Promise((r) => setTimeout(r, 550));
+              }
+            } else if (vidMsg) {
+              const isMutedCmd = matchedCmd === '!mudo';
+              const converted = await callLocalMediaWorker('/convert-video', { inputPath: tmpIn, withSound: !isMutedCmd, mode });
+              outWebpPath = converted.webpPath;
+              outAudioPath = converted.audioPath || null;
+              const webpBuf = fs.readFileSync(outWebpPath);
+              if (isMutedCmd || !outAudioPath || !fs.existsSync(outAudioPath)) {
+                const r = await sock.sendMessage(remoteJid, { sticker: webpBuf }, { quoted: m });
+                trackBotSent(r);
+                logEngine(`[BOT] Video mudo (${mode}) enviado a ${remoteJid}`);
+              } else {
+                const audioBuf = fs.readFileSync(outAudioPath);
+                await sendSoundSticker(remoteJid, webpBuf, audioBuf, true, Number(converted.durationSec) || 10);
+                logEngine(`[BOT] Video con sonido (${mode}) enviado a ${remoteJid}`);
+              }
+              state.botHandledCount++;
+            } else {
+              const converted = await callLocalMediaWorker('/convert-image', { inputPath: tmpIn, mode });
+              outWebpPath = converted.webpPath;
+              const webpBuf = fs.readFileSync(outWebpPath);
+              const r = await sock.sendMessage(remoteJid, { sticker: webpBuf }, { quoted: m });
+              trackBotSent(r);
+              state.botHandledCount++;
+              logEngine(`[BOT] Imagen WebP 512x512 (${mode}) enviada a ${remoteJid}`);
+            }
+          } finally {
+            for (const f of [tmpIn, outWebpPath, outAudioPath]) {
+              try { if (f && fs.existsSync(f)) fs.unlinkSync(f); } catch (_) {}
+            }
+          }
+        } catch (botErr) {
+          logEngine('[BOT] Error: ' + (botErr && botErr.message ? botErr.message : String(botErr)));
+        }
+      }
+    });
+
+    return await new Promise((resolve, reject) => {
+      let settled = false;
+      let pairingRequested = false;
+
+      const finish = (val) => { if (!settled) { settled = true; reconnecting = false; resolve(val); } };
+      const fail = (err) => { if (!settled) { settled = true; reconnecting = false; reject(err); } };
+
+      const timeoutId = phoneForPairing ? setTimeout(() => {
+        fail(new Error('Tiempo de espera agotado conectando con WhatsApp.'));
+      }, 22000) : null;
+
+      sock.ev.on('connection.update', async (update) => {
+        const { connection, lastDisconnect, qr } = update;
+        logEngine(`connection.update -> conn=${connection || '-'} qr=${Boolean(qr)}`);
+
+        if (phoneForPairing && !pairingRequested && qr && !authState.creds.registered) {
+          pairingRequested = true;
+          try {
+            const cleanPhone = String(phoneForPairing).replace(/\D/g, '');
+            const rawCode = await sock.requestPairingCode(cleanPhone);
+            const formatted = rawCode && rawCode.length === 8
+              ? rawCode.slice(0, 4) + '-' + rawCode.slice(4)
+              : rawCode;
+            state.pairingCode = formatted;
+            logEngine('Código generado: ' + formatted);
+            if (timeoutId) clearTimeout(timeoutId);
+            finish(formatted);
+          } catch (e) {
+            logEngine('Error requestPairingCode: ' + e.message);
+            if (timeoutId) clearTimeout(timeoutId);
+            state.lastError = e.message;
+            fail(e);
+          }
+        }
+
+        if (connection === 'open') {
+          state.connected = true;
+          state.connecting = false;
+          state.jid = sock.user ? sock.user.id : null;
+          state.pairingCode = null;
+          state.lastError = null;
+          reconnecting = false;
+          logEngine('WhatsApp conectado como ' + state.jid);
+          if (timeoutId) clearTimeout(timeoutId);
+          finish(null);
+        } else if (connection === 'close') {
+          state.connected = false;
+          state.connecting = false;
+          reconnecting = false;
+          const statusCode = lastDisconnect?.error?.output?.statusCode;
+          logEngine('Conexión cerrada. statusCode=' + statusCode);
+          if (statusCode === DisconnectReason.restartRequired || statusCode === 515) {
+            await saveCreds();
+            initWhatsApp(null).catch((e) => logEngine('Reconexión 515 falló: ' + e.message));
+          } else if (statusCode !== DisconnectReason.loggedOut && fs.existsSync(path.join(AUTH_DIR, 'creds.json'))) {
+            setTimeout(() => initWhatsApp(null).catch((e) => logEngine('Reconexión falló: ' + e.message)), 4000);
+          }
+        }
+      });
+
+      if (!phoneForPairing) {
+        finish(null);
+      }
+    });
+  } catch (err) {
+    reconnecting = false;
+    throw err;
+  }
+}
+
+function detectAudioMime(buf) {
+  if (!buf || buf.length < 4) return 'audio/ogg; codecs=opus';
+  const head = buf.slice(0, 4).toString('ascii');
+  if (head === 'OggS') return 'audio/ogg; codecs=opus';
+  if (head === 'ID3' || (buf[0] === 0xFF && (buf[1] & 0xE0) === 0xE0)) return 'audio/mpeg';
+  return 'audio/mp4';
+}
+
+// =========================================================================
+// Protocolo Wire Real de Stickers con Sonido de WhatsApp (v3.0)
+// Basado en coelhobugado/whatsapp-figurinhas-com-som (MIT):
+//   Message -> 134 (FutureProofMessage) -> 1 (Message) -> 26 (StickerMessage) -> 26 (AudioMessage + streamingSidecar)
+// =========================================================================
+let _protoEncodePatched = false;
+
+function encodeVarint(value) {
+  const bytes = [];
+  let v = value >>> 0;
+  while (v > 0x7f) {
+    bytes.push((v & 0x7f) | 0x80);
+    v >>>= 7;
+  }
+  bytes.push(v);
+  return Buffer.from(bytes);
+}
+
+function encodeLengthDelimitedField(fieldNumber, payloadBuf) {
+  const tag = (fieldNumber << 3) | 2;
+  return Buffer.concat([encodeVarint(tag), encodeVarint(payloadBuf.length), payloadBuf]);
+}
+
+function hkdfExpand(mediaKey, infoStr, length) {
+  const prk = nodeCrypto.createHmac('sha256', Buffer.alloc(32)).update(mediaKey).digest();
+  const info = Buffer.from(infoStr, 'utf8');
+  let prev = Buffer.alloc(0);
+  const out = [];
+  let counter = 1;
+  while (Buffer.concat(out).length < length) {
+    prev = nodeCrypto.createHmac('sha256', prk)
+      .update(Buffer.concat([prev, info, Buffer.from([counter++])]))
+      .digest();
+    out.push(prev);
+  }
+  return Buffer.concat(out).subarray(0, length);
+}
+
+function computeAudioStreamingSidecar(plainAudioBuf, mediaKeyBuf) {
+  const expanded = hkdfExpand(Buffer.from(mediaKeyBuf), 'WhatsApp Audio Keys', 112);
+  const iv = expanded.subarray(0, 16);
+  const cipherKey = expanded.subarray(16, 48);
+  const macKey = expanded.subarray(48, 80);
+
+  const cipher = nodeCrypto.createCipheriv('aes-256-cbc', cipherKey, iv);
+  const enc = Buffer.concat([cipher.update(plainAudioBuf), cipher.final()]);
+  const encWithIv = Buffer.concat([iv, enc]);
+
+  const chunkSize = 65536;
+  const sidecarParts = [];
+  for (let offset = 0; offset < enc.length; offset += chunkSize) {
+    // Cada bloque de 64 KiB precedido por los 16 bytes de IV del bloque anterior
+    const slice = encWithIv.subarray(offset, Math.min(offset + chunkSize + 16, encWithIv.length));
+    const hmac = nodeCrypto.createHmac('sha256', macKey).update(slice).digest().subarray(0, 10);
+    sidecarParts.push(hmac);
+  }
+  return Buffer.concat(sidecarParts);
+}
+
+const pendingWireByDirectPath = new Map();
+
+function writeRawBytesToProtobufWriter(val, buf, pos) {
+  buf.set(val, pos);
+}
+
+function ensureProtoEncodePatched(baileys) {
+  if (_protoEncodePatched) return;
+  const proto = baileys.proto || (baileys.WAProto && baileys.WAProto.proto);
+  if (!proto || !proto.Message || typeof proto.Message.encode !== 'function') {
+    throw new Error('No se encontró proto.Message.encode en Baileys');
+  }
+  const origEncode = proto.Message.encode.bind(proto.Message);
+  proto.Message.encode = function(message, writer) {
+    const dp = message && message.stickerMessage && message.stickerMessage.directPath;
+    const raw = (dp && pendingWireByDirectPath.get(dp)) || (message && message.__rawSoundStickerWireBytes);
+    if (raw) {
+      let combined = raw;
+      // Preservar messageContextInfo (deviceListMetadata + messageSecret) para que WhatsApp NO descarte el mensaje!
+      if (message && message.messageContextInfo) {
+        try {
+          const ctxBytes = Buffer.from(origEncode({ messageContextInfo: message.messageContextInfo }).finish());
+          combined = Buffer.concat([raw, ctxBytes]);
+        } catch (ce) {
+          logEngine('Aviso ctxBytes: ' + ce.message);
+        }
+      }
+      logEngine(`[WIRE] Interceptado Message.134! writer=${Boolean(writer)} raw=${raw.length}B total=${combined.length}B hasCtx=${Boolean(message && message.messageContextInfo)}`);
+      if (writer && typeof writer._push === 'function') {
+        writer._push(writeRawBytesToProtobufWriter, combined.length, combined);
+        return writer;
+      }
+      return { finish: () => combined };
+    }
+    return origEncode(message, writer);
+  };
+  _protoEncodePatched = true;
+  logEngine('proto.Message.encode v3.1 parcheado (Map directPath + raw writer._push)');
+}
+
+let _coelhoMod = null;
+async function loadCoelhoModule() {
+  if (_coelhoMod !== null) return _coelhoMod;
+  const coelhoPath = path.join(__dirname, 'coelho_sound_sticker.mjs');
+  if (!fs.existsSync(coelhoPath)) {
+    logEngine('coelho_sound_sticker.mjs no existe, usando fallback.');
+    _coelhoMod = false;
+    return false;
+  }
+  try {
+    _coelhoMod = await import('file://' + coelhoPath);
+    const keys = Object.keys(_coelhoMod || {});
+    logEngine('coelho_sound_sticker.mjs cargado OK! Exports: ' + keys.join(', '));
+    for (const k of keys) {
+      if (typeof _coelhoMod[k] === 'function' && /install|patch|init|setup/i.test(k)) {
+        await _coelhoMod[k]();
+        logEngine('coelho.mjs parche ejecutado: ' + k);
+      }
+    }
+    return _coelhoMod;
+  } catch (e) {
+    logEngine('Error cargando coelho_sound_sticker.mjs: ' + (e && e.message ? e.message : String(e)));
+    _coelhoMod = false;
+    return false;
+  }
+}
+
+let _sendSerialQueue = Promise.resolve();
+function sendSoundSticker(targetJid, webpBuf, audioBuf, isAnimated, durationSec = 10) {
+  const safeDuration = Math.max(0.5, Math.min(10, Number(durationSec) || 10));
+  const queuedAt = Date.now();
+  const run = async () => {
+    const startedAt = Date.now();
+    logEngine(`[SEND][QUEUE] listo tras ${startedAt - queuedAt}ms; bytes=${webpBuf.length + (audioBuf ? audioBuf.length : 0)}`);
+    try {
+      const result = await _sendSoundStickerNow(targetJid, webpBuf, audioBuf, isAnimated, safeDuration);
+      logEngine(`[SEND][TOTAL] OK en ${Date.now() - startedAt}ms; modo=${result && result.mode ? result.mode : 'unknown'}`);
+      return result;
+    } catch (error) {
+      logEngine(`[SEND][TOTAL][ERROR] ${Date.now() - startedAt}ms; ${error && error.stack ? error.stack.slice(0, 1400) : String(error)}`);
+      throw error;
+    }
+  };
+  const next = _sendSerialQueue.then(run, run);
+  _sendSerialQueue = next.then(
+    () => new Promise((r) => setTimeout(r, 260)),
+    () => new Promise((r) => setTimeout(r, 260))
+  );
+  return next;
+}
+
+async function _sendSoundStickerNow(targetJid, webpBuf, audioBuf, isAnimated, durationSec = 10) {
+  const durSec = Math.max(0.5, Math.min(10, Number(durationSec) || 10));
+  if (!sock || !state.connected) {
+    throw new Error('WhatsApp no está conectado. Esperá a que figure Online · Conectado.');
+  }
+  logEngine(`Enviando sticker a ${targetJid} (webp=${webpBuf.length}B, audio=${audioBuf ? audioBuf.length : 0}B, anim=${Boolean(isAnimated)})`);
+
+  // Caso 1: Sticker sin audio (estático o WebP animado)
+  if (!audioBuf || audioBuf.length === 0) {
+    const sent = await sock.sendMessage(targetJid, { sticker: webpBuf });
+    logEngine('Sticker enviado OK id=' + (sent?.key?.id || '-'));
+    return { messageId: sent?.key?.id || 'ok', mode: isAnimated ? 'animated' : 'standard' };
+  }
+
+  // Caso 2A: Usar módulo ESM real compilado de coelhobugado/whatsapp-figurinhas-com-som (.mjs)
+  const coelhoMod = await loadCoelhoModule();
+  if (coelhoMod) {
+    try {
+      const sendFn = coelhoMod.sendSoundSticker
+        || coelhoMod.enviarFigurinhaComSom
+        || Object.values(coelhoMod).find((v) => typeof v === 'function' && /send|enviar/i.test(v.name || ''))
+        || coelhoMod.default;
+      if (typeof sendFn === 'function') {
+        const coelhoStartedAt = Date.now();
+        logEngine(`[SEND][COELHO] Inicio: destino=${targetJid}; WebP=${webpBuf.length}B; Opus=${audioBuf.length}B; duración=${durSec}s`);
+        const inputObj = {
+          webp: webpBuf,
+          sticker: webpBuf,
+          stickerBuffer: webpBuf,
+          webpBuffer: webpBuf,
+          webpData: webpBuf,
+          stickerData: webpBuf,
+          visual: webpBuf,
+          audio: audioBuf,
+          ogg: audioBuf,
+          audioOgg: audioBuf,
+          audioOpus: audioBuf,
+          audioBuffer: audioBuf,
+          oggBuffer: audioBuf,
+          audioData: audioBuf,
+          sound: audioBuf,
+          soundBuffer: audioBuf,
+          isAnimated: Boolean(isAnimated),
+          animated: Boolean(isAnimated),
+          width: 512,
+          height: 512,
+          seconds: durSec,
+          audioSeconds: durSec,
+          duration: durSec,
+          durationSec: durSec,
+          durationSeconds: durSec,
+          durationMs: durSec * 1000
+        };
+        const cRes = await sendFn(sock, targetJid, inputObj);
+        logEngine(`[SEND][COELHO] OK en ${Date.now() - coelhoStartedAt}ms; res=${JSON.stringify(cRes || 'ok').slice(0, 120)}`);
+        return { messageId: cRes?.key?.id || 'coelho_ok', mode: 'coelho_mjs_real' };
+      }
+    } catch (ce) {
+      logEngine('[SEND][COELHO][ERROR] ' + (ce && ce.stack ? ce.stack.slice(0, 1400) : String(ce)));
+    }
+  }
+
+  // Caso 2B: Wire Protobuf Exacto (Message.134 -> FutureProofMessage.1 -> Message.26 -> StickerMessage.26 + messageContextInfo)
+  const baileys = await loadBaileys();
+  ensureProtoEncodePatched(baileys);
+  const proto = baileys.proto || baileys.WAProto.proto;
+  const { prepareWAMessageMedia, generateMessageIDV2 } = baileys;
+
+  // Subir sticker y audio en paralelo para máxima velocidad
+  const uploadStartedAt = Date.now();
+  const [stickerMedia, audioMedia] = await Promise.all([
+    prepareWAMessageMedia({ sticker: webpBuf }, { upload: sock.waUploadToServer }),
+    prepareWAMessageMedia({ audio: audioBuf, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { upload: sock.waUploadToServer })
+  ]);
+  logEngine(`[SEND][UPLOAD] sticker+audio preparados en ${Date.now() - uploadStartedAt}ms`);
+
+  const stickerObj = {
+    ...stickerMedia.stickerMessage,
+    isAnimated: Boolean(isAnimated),
+    width: 512,
+    height: 512
+  };
+  const audioObj = {
+    ...audioMedia.audioMessage,
+    mimetype: 'audio/ogg; codecs=opus',
+    ptt: true,
+    seconds: Math.max(1, Math.round(durSec))
+  };
+  if (!audioObj.streamingSidecar && audioObj.mediaKey) {
+    audioObj.streamingSidecar = computeAudioStreamingSidecar(audioBuf, audioObj.mediaKey);
+    logEngine('streamingSidecar calculado: ' + audioObj.streamingSidecar.length + 'B');
+  }
+
+  const stickerBytes = Buffer.from(proto.Message.StickerMessage.encode(stickerObj).finish());
+  const audioBytes = Buffer.from(proto.Message.AudioMessage.encode(audioObj).finish());
+
+  // StickerMessage + field 26 (AudioMessage)
+  const stickerWithAudioBytes = Buffer.concat([stickerBytes, encodeLengthDelimitedField(26, audioBytes)]);
+  // Inner Message: field 26 = StickerMessage
+  const innerMessageBytes = encodeLengthDelimitedField(26, stickerWithAudioBytes);
+  // FutureProofMessage: field 1 = inner Message
+  const futureProofBytes = encodeLengthDelimitedField(1, innerMessageBytes);
+  // Outer Message: field 134 = FutureProofMessage
+  const finalWireBytes = encodeLengthDelimitedField(134, futureProofBytes);
+
+  const msgId = typeof generateMessageIDV2 === 'function'
+    ? generateMessageIDV2(sock.user?.id)
+    : ('3EB0' + nodeCrypto.randomBytes(9).toString('hex').toUpperCase());
+
+  const directPathKey = stickerObj.directPath;
+  if (directPathKey) {
+    pendingWireByDirectPath.set(directPathKey, finalWireBytes);
+  }
+  const markedMessage = {
+    __rawSoundStickerWireBytes: finalWireBytes,
+    stickerMessage: stickerObj
+  };
+
+  try {
+    logEngine(`Relay wire v3.1: id=${msgId}, wire=${finalWireBytes.length}B, dp=${Boolean(directPathKey)}`);
+    await sock.relayMessage(targetJid, markedMessage, {
+      messageId: msgId,
+      additionalAttributes: { mediatype: 'sticker' }
+    });
+    logEngine('Sticker con sonido enviado OK (Message.134 wire v3.1)! id=' + msgId);
+    return { messageId: msgId, mode: 'wire_v3_1_sound', wireBytes: finalWireBytes.length };
+  } finally {
+    if (directPathKey) {
+      setTimeout(() => pendingWireByDirectPath.delete(directPathKey), 5000);
+    }
+  }
+}
+
+function readMultipartBody(req, maxBytes = 8 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const contentType = String(req.headers['content-type'] || '');
+    const match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
+    const boundaryText = match && (match[1] || match[2]);
+    if (!boundaryText) return reject(new Error('Falta el boundary multipart.'));
+    const boundary = Buffer.from('--' + boundaryText.trim(), 'utf8');
+    const chunks = [];
+    let received = 0;
+    let settled = false;
+    const fail = (error) => { if (!settled) { settled = true; reject(error); } };
+    req.on('data', (chunk) => {
+      received += chunk.length;
+      if (received > maxBytes) {
+        fail(new Error('La transferencia multipart supera el límite local de 8 MB.'));
+        req.destroy();
+        return;
+      }
+      chunks.push(Buffer.from(chunk));
+    });
+    req.on('error', fail);
+    req.on('end', () => {
+      if (settled) return;
+      try {
+        const body = Buffer.concat(chunks, received);
+        const fields = Object.create(null);
+        const headerSeparator = Buffer.from('\r\n\r\n');
+        let cursor = body.indexOf(boundary);
+        while (cursor >= 0) {
+          cursor += boundary.length;
+          if (body[cursor] === 45 && body[cursor + 1] === 45) break;
+          if (body[cursor] === 13 && body[cursor + 1] === 10) cursor += 2;
+          const headerEnd = body.indexOf(headerSeparator, cursor);
+          if (headerEnd < 0) break;
+          const headers = body.subarray(cursor, headerEnd).toString('utf8');
+          const nameMatch = /content-disposition:\s*form-data;[^\r\n]*?name="([^"]+)"/i.exec(headers);
+          const dataStart = headerEnd + headerSeparator.length;
+          const nextBoundary = body.indexOf(boundary, dataStart);
+          if (nextBoundary < 0) break;
+          let dataEnd = nextBoundary;
+          if (dataEnd >= 2 && body[dataEnd - 2] === 13 && body[dataEnd - 1] === 10) dataEnd -= 2;
+          if (nameMatch) fields[nameMatch[1]] = body.subarray(dataStart, dataEnd);
+          cursor = nextBoundary;
+        }
+        if (!fields.meta || !fields.webp) throw new Error('Faltan los campos meta o webp en el multipart.');
+        settled = true;
+        resolve(fields);
+      } catch (error) { fail(error); }
+    });
+  });
+}
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      try { resolve(JSON.parse(raw || '{}')); } catch (e) { reject(e); }
+    });
+    req.on('error', reject);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  try {
+    if (req.method === 'GET' && req.url === '/status') {
+      res.end(JSON.stringify({ ok: true, ...state }));
+      return;
+    }
+    if (req.method === 'GET' && req.url === '/logs') {
+      res.end(JSON.stringify({ ok: true, logs: logLines.join('\n') }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/pair') {
+      const { phoneNumber } = await readJsonBody(req);
+      if (!phoneNumber) throw new Error('Ingresá tu número con código de país (sin +).');
+      const code = await initWhatsApp(phoneNumber);
+      res.end(JSON.stringify({ ok: true, pairingCode: code || state.pairingCode || 'Conectando...' }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/send-sound-sticker-binary') {
+      const binaryStartedAt = Date.now();
+      const parts = await readMultipartBody(req);
+      const metadata = JSON.parse(parts.meta.toString('utf8'));
+      logEngine(`[HTTP_SEND] multipart recibido: WebP=${parts.webp.length}B; Opus=${parts.audio ? parts.audio.length : 0}B; duration=${metadata.durationSec || 10}s`);
+      if (!sock || !state.connected || !sock.user || !sock.user.id) {
+        throw new Error('WhatsApp no está conectado.');
+      }
+      const selfJid = sock.user.id.split(':')[0].split('@')[0] + '@s.whatsapp.net';
+      const jid = metadata.jid;
+      const resolvedJid = (!jid || jid === 'SELF') ? selfJid : jid;
+      const webpBuf = parts.webp;
+      const audioBuf = parts.audio && parts.audio.length ? parts.audio : null;
+      const result = await sendSoundSticker(resolvedJid, webpBuf, audioBuf, metadata.isAnimated, metadata.durationSec);
+      logEngine(`[HTTP_SEND] completado en ${Date.now() - binaryStartedAt}ms; id=${result && result.messageId ? result.messageId : '-'}`);
+      res.end(JSON.stringify({ ok: true, result }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/send-sound-sticker') {
+      const { jid, webpBase64, audioBase64, isAnimated, durationSec } = await readJsonBody(req);
+      if (!webpBase64) throw new Error('Falta imagen WebP.');
+      if (!sock || !state.connected || !sock.user || !sock.user.id) {
+        throw new Error('WhatsApp no está conectado.');
+      }
+      const selfJid = sock.user.id.split(':')[0].split('@')[0] + '@s.whatsapp.net';
+      const resolvedJid = (!jid || jid === 'SELF') ? selfJid : jid;
+      const webpBuf = Buffer.from(webpBase64, 'base64');
+      const audioBuf = audioBase64 ? Buffer.from(audioBase64, 'base64') : null;
+      const result = await sendSoundSticker(resolvedJid, webpBuf, audioBuf, isAnimated, durationSec);
+      res.end(JSON.stringify({ ok: true, result }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/bot-mode') {
+      const { enabled } = await readJsonBody(req);
+      state.botModeEnabled = Boolean(enabled);
+      logEngine('[BOT] Modo bot público: ' + (state.botModeEnabled ? 'ACTIVADO' : 'DESACTIVADO'));
+      res.end(JSON.stringify({ ok: true, botModeEnabled: state.botModeEnabled }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/reset-signal-sessions') {
+      let removed = 0;
+      for (const f of fs.readdirSync(AUTH_DIR)) {
+        if (f.startsWith('session-') || f.startsWith('sender-key-')) {
+          try { fs.unlinkSync(path.join(AUTH_DIR, f)); removed++; } catch (_) {}
+        }
+      }
+      logEngine('Sesiones Signal reiniciadas (' + removed + ' archivos). Reconectando sin perder vinculación...');
+      initWhatsApp(null).catch((e) => logEngine('Error reconectando tras reset Signal: ' + e.message));
+      res.end(JSON.stringify({ ok: true, removed }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/shutdown') {
+      logEngine('Apagado limpio solicitado por el usuario...');
+      try { if (sock && sock.ws) sock.ws.close(); } catch (_) {}
+      res.end(JSON.stringify({ ok: true }));
+      setTimeout(() => process.exit(0), 450);
+      return;
+    }
+    res.statusCode = 404;
+    res.end(JSON.stringify({ ok: false, error: 'Ruta no encontrada' }));
+  } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    state.lastError = msg;
+    logEngine('HTTP ERROR ' + req.url + ': ' + msg);
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.end(JSON.stringify({ ok: false, error: msg }));
+    }
+  }
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  logEngine('Motor Node.js WAudioSticker v16.0.0 escuchando en 127.0.0.1:' + PORT);
+  if (fs.existsSync(path.join(AUTH_DIR, 'creds.json'))) {
+    logEngine('Credenciales existentes detectadas, reconectando automáticamente...');
+    initWhatsApp(null).catch((e) => {
+      state.lastError = e.message;
+      logEngine('Error reconexión inicial: ' + e.message);
+    });
+  }
+});

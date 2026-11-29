@@ -1,0 +1,10 @@
+{
+  "name": "waudiosticker-node-engine",
+  "version": "16.0.0",
+  "private": true,
+  "main": "main.js",
+  "dependencies": {
+    "@whiskeysockets/baileys": "6.7.8",
+    "pino": "9.4.0"
+  }
+}

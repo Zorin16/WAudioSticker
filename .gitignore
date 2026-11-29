@@ -1,0 +1,35 @@
+# Gradle & Android Studio
+.gradle/
+build/
+app/build/
+app/.cxx/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Dependencias nativas y assets generados por scripts/prepare_native_deps.sh
+app/libnode/
+app/src/main/cpp/libwebp/
+app/src/main/assets/nodejs-project.zip
+
+# Node.js
+node_engine/node_modules/
+npm-debug.log*
+
+# Binarios, APKs y keystores (NUNCA versionar secretos)
+*.apk
+*.aab
+*.ap_
+*.dex
+*.keystore
+*.jks
+google-services.json
+
+# OS / Temp
+.DS_Store
+Thumbs.db
+*.tmp
+*.log

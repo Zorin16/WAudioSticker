@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.StikSoundStudio" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.WAudioSticker.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#F3F5F8</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.StikSoundStudio</item>
+    </style>
+</resources>
