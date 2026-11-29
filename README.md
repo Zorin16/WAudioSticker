@@ -40,11 +40,11 @@
 
 | Editor y Timeline | Selector de Color y Degradados | Biblioteca y Menú Radial |
 | :---: | :---: | :---: |
-| `docs/screenshots/01_editor.png` | `docs/screenshots/02_color_studio.png` | `docs/screenshots/03_library_pinterest.png` |
+| ![Editor y Timeline](docs/screenshots/01_editor.png) | ![Selector de Color y Degradados](docs/screenshots/02_color_studio.png) | ![Biblioteca y Menú Radial](docs/screenshots/03_library_pinterest.png) |
 
 | Carpetas Collage 3-en-1 | Bot y WhatsApp | Ajustes |
 | :---: | :---: | :---: |
-| `docs/screenshots/04_folders_collage.png` | `docs/screenshots/05_whatsapp_bot.png` | `docs/screenshots/06_settings.png` |
+| ![Carpetas Collage 3-en-1](docs/screenshots/04_folders_collage.png) | ![Bot y WhatsApp](docs/screenshots/05_whatsapp_bot.png) | ![Ajustes](docs/screenshots/06_settings.png) |
 
 ## 4. Tecnologías utilizadas
 
@@ -96,7 +96,7 @@ WAudioSticker/
 
 ## 8. Preparación de dependencias nativas
 
-Para mantener el repositorio liviano y libre de binarios pesados, `nodejs-mobile` (`libnode.so` + headers `arm64-v8a`), `libwebp` y `app/src/main/assets/nodejs-project.zip` no se versionan en Git y se preparan antes de la primera compilación:
+Las versiones exactas de `nodejs-mobile` (`v18.20.4`), `libwebp` (`v1.6.0`) y `esbuild` (`0.28.2`) están fijadas en [`scripts/deps-versions.env`](scripts/deps-versions.env) (ver [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md)). Preparalas antes de compilar:
 
 **Linux / macOS:**
 ```bash
@@ -113,7 +113,7 @@ chmod +x scripts/prepare_native_deps.sh
 
 1. Cloná o descargá el repositorio:
    ```bash
-   git clone <URL_DE_TU_REPOSITORIO> WAudioSticker
+   git clone https://github.com/<GITHUB_OWNER>/<GITHUB_REPO>.git WAudioSticker
    cd WAudioSticker
    ```
 2. Ejecutá el script de dependencias nativas (`./scripts/prepare_native_deps.sh` en Linux/macOS o `.\scripts\prepare_native_deps.ps1` en Windows).
@@ -154,7 +154,7 @@ No necesitás compilar el proyecto para usar WAudioSticker:
 
 ## 12. Descargas y Releases
 
-- **Página de Releases**: `https://github.com/<TU_USUARIO>/<TU_REPO>/releases` *(reemplazar con la URL real de tu repositorio al publicarlo)*.
+- **Página de Releases**: `https://github.com/<GITHUB_OWNER>/<GITHUB_REPO>/releases` *(reemplazar con la URL real de tu repositorio al publicarlo)*.
 - **Historial de cambios**: consultá [`CHANGELOG.md`](CHANGELOG.md).
 
 ### Cómo publicar una Release con tu APK compilado (para el mantenedor)
@@ -177,7 +177,7 @@ No necesitás compilar el proyecto para usar WAudioSticker:
 
 ## 14. Licencia
 
-`[PENDIENTE: elegí tu licencia (por ejemplo MIT, Apache-2.0 o GPL-3.0) y agregá el archivo LICENSE en la raíz del repositorio]`
+Este repositorio aún no define una licencia pública (**todos los derechos reservados** por defecto hasta que el autor agregue un archivo `LICENSE`). Consultá [`docs/LICENSING_GUIDE.md`](docs/LICENSING_GUIDE.md) y [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md) antes de publicar.
 
 ## 15. Contribuciones
 
