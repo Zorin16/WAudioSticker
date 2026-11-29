@@ -36,8 +36,6 @@
 
 ## 3. Screenshots
 
-> Add real device screenshots under [`docs/screenshots/`](docs/screenshots/README.md). No fabricated screenshots are included.
-
 | Editor & Trim Timeline | Color & Gradient Studio | Library & Radial Menu |
 | :---: | :---: | :---: |
 | ![Editor and Trim Timeline](docs/screenshots/01_editor.png) | ![Color and Gradient Studio](docs/screenshots/02_color_studio.png) | ![Library and Radial Menu](docs/screenshots/03_library_pinterest.png) |

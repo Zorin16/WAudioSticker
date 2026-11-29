@@ -36,8 +36,6 @@
 
 ## 3. Capturas de pantalla
 
-> Las capturas reales tomadas desde tu dispositivo deben colocarse en [`docs/screenshots/`](docs/screenshots/README.md). No se incluyen capturas simuladas.
-
 | Editor y Timeline | Selector de Color y Degradados | Biblioteca y Menú Radial |
 | :---: | :---: | :---: |
 | ![Editor y Timeline](docs/screenshots/01_editor.png) | ![Selector de Color y Degradados](docs/screenshots/02_color_studio.png) | ![Biblioteca y Menú Radial](docs/screenshots/03_library_pinterest.png) |
