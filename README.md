@@ -152,14 +152,8 @@ No necesitás compilar el proyecto para usar WAudioSticker:
 
 ## 12. Descargas y Releases
 
-- **Página de Releases**: `https://github.com/<GITHUB_OWNER>/<GITHUB_REPO>/releases` *(reemplazar con la URL real de tu repositorio al publicarlo)*.
+- **Página de Releases**: `https://github.com/t6mas/WAudioSticker/releases/`
 - **Historial de cambios**: consultá [`CHANGELOG.md`](CHANGELOG.md).
-
-### Cómo publicar una Release con tu APK compilado (para el mantenedor)
-1. En GitHub, abrí **Releases → Draft a new release**.
-2. Creá un tag semántico (por ejemplo `v16.0.0`) y agregá las notas correspondientes desde `CHANGELOG.md`.
-3. Arrastrá y adjuntá tu archivo `.apk` compilado en la sección **Attach binaries**.
-4. Publicá la Release para que cualquier usuario pueda descargar e instalar la app directamente.
 
 ## 13. Créditos y dependencias de terceros
 
@@ -168,15 +162,10 @@ No necesitás compilar el proyecto para usar WAudioSticker:
 | [nodejs-mobile](https://github.com/nodejs-mobile/nodejs-mobile) | Runtime Node.js embebido (`arm64-v8a`) | MIT |
 | [WhiskeySockets/Baileys](https://github.com/WhiskeySockets/Baileys) | Cliente WhatsApp Web en Node.js | MIT |
 | [coelhobugado/whatsapp-figurinhas-com-som](https://github.com/coelhobugado/whatsapp-figurinhas-com-som) | Envío de stickers con sonido en Baileys | MIT |
-| [racconrad/Simple-Sticker](https://github.com/racconrad/Simple-Sticker) | Referencia del pipeline nativo Motor v2 y línea de tiempo | Verificar licencia en el repositorio original antes de redistribuir |
 | [webmproject/libwebp](https://github.com/webmproject/libwebp) | Codificador nativo C++ WebP animado | BSD-3-Clause |
 | [airbnb/lottie-android](https://github.com/airbnb/lottie-android) | Animaciones vectoriales Lottie en Jetpack Compose | Apache-2.0 |
-| `dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9` | Procesamiento multimedia y audio Opus | **LGPL-3.0 / GPL** (según los codecs habilitados en el paquete `full`; revisar obligaciones de atribución/código fuente al redistribuir binarios) |
+| `dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9` | Procesamiento multimedia y audio Opus | **LGPL-3.0 / GPL** |
 
-## 14. Licencia
-
-Este repositorio aún no define una licencia pública (**todos los derechos reservados** por defecto hasta que el autor agregue un archivo `LICENSE`). Consultá [`docs/LICENSING_GUIDE.md`](docs/LICENSING_GUIDE.md) y [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md) antes de publicar.
-
-## 15. Contribuciones
+## 14. Contribuciones
 
 Las sugerencias, reportes de errores y Pull Requests son bienvenidos. Antes de abrir un PR, asegurate de que el proyecto compile limpiamente con `./gradlew assembleDebug` (o `gradlew.bat assembleDebug`) y respetá el formato definido en `.editorconfig`.

@@ -151,14 +151,8 @@ End users do not need to compile the app:
 
 ## 12. Downloads & Releases
 
-- **Releases page**: `https://github.com/<GITHUB_OWNER>/<GITHUB_REPO>/releases` *(replace with your repository URL upon publishing)*.
+- **Releases page**: `https://github.com/t6mas/WAudioSticker/releases/`
 - **Version history**: see [`CHANGELOG.md`](CHANGELOG.md).
-
-### Publishing a Release with a prebuilt APK (Maintainers)
-1. Go to **Releases → Draft a new release** on GitHub.
-2. Create a version tag (e.g. `v16.0.0`) and paste the release notes from `CHANGELOG.md`.
-3. Upload your compiled `.apk` under **Attach binaries**.
-4. Publish the release so end users can download it directly.
 
 ## 13. Credits & Third-Party Dependencies
 
@@ -167,15 +161,10 @@ End users do not need to compile the app:
 | [nodejs-mobile](https://github.com/nodejs-mobile/nodejs-mobile) | Embedded Node.js runtime (`arm64-v8a`) | MIT |
 | [WhiskeySockets/Baileys](https://github.com/WhiskeySockets/Baileys) | WhatsApp Web client in Node.js | MIT |
 | [coelhobugado/whatsapp-figurinhas-com-som](https://github.com/coelhobugado/whatsapp-figurinhas-com-som) | Sound sticker module for Baileys | MIT |
-| [racconrad/Simple-Sticker](https://github.com/racconrad/Simple-Sticker) | Motor v2 native pipeline & trim timeline reference | Verify upstream repository license before redistributing |
 | [webmproject/libwebp](https://github.com/webmproject/libwebp) | Native C++ animated WebP encoder | BSD-3-Clause |
 | [airbnb/lottie-android](https://github.com/airbnb/lottie-android) | Native Lottie animations for Jetpack Compose | Apache-2.0 |
-| `dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9` | Media processing & Opus audio encoding | **LGPL-3.0 / GPL** (depending on enabled codecs in the `full` artifact; review redistribution obligations when shipping binaries) |
+| `dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9` | Media processing & Opus audio encoding | **LGPL-3.0 / GPL** |
 
-## 14. License
-
-No public license has been selected yet (**All Rights Reserved** by default until the author adds a `LICENSE` file). See [`docs/LICENSING_GUIDE.md`](docs/LICENSING_GUIDE.md) and [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md) before publishing.
-
-## 15. Contributing
+## 14. Contributing
 
 Issues, suggestions, and Pull Requests are welcome. Before opening a PR, please verify that `./gradlew assembleDebug` (or `gradlew.bat assembleDebug`) succeeds cleanly and follow `.editorconfig` formatting rules.
