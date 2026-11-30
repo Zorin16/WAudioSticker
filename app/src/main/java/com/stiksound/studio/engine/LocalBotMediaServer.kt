@@ -142,8 +142,9 @@ object LocalBotMediaServer {
                         val inFile = File(bodyJson.optString("inputPath"))
                         if (!inFile.exists()) error("Video temporal no encontrado")
                         val withSound = bodyJson.optBoolean("withSound", true)
+                        val isGif = bodyJson.optBoolean("isGif", false)
                         val mode = bodyJson.optString("mode", "normal")
-                        AppLogger.log("BOT_VIDEO_START", "Entrada=${inFile.name}; size=${inFile.length()}B; withSound=$withSound; mode=$mode")
+                        AppLogger.log("BOT_VIDEO_START", "Entrada=${inFile.name}; size=${inFile.length()}B; withSound=$withSound; isGif=$isGif; mode=$mode")
                         val cfg = StickerEditConfig(
                             cropMode = if (mode == "circle") CropMode.CIRCLE else CropMode.SQUARE
                         )
@@ -177,7 +178,7 @@ object LocalBotMediaServer {
                                 }.getOrNull()
                             } else null
                             val v2Webp = SimpleStickerNativeEncoder.convertVideoOrGifWithMotorV2(
-                                context, uri, false, startSec, endSec, cfg, "WAudioSticker", "WAudioSticker", "",
+                                context, uri, isGif, startSec, endSec, cfg, "WAudioSticker", "WAudioSticker", "",
                                 isBotJob = true, withAudioPreset = (v2Audio != null), audioOggForSha256 = v2Audio
                             )
                             v2Webp to v2Audio
@@ -185,7 +186,7 @@ object LocalBotMediaServer {
                             coroutineScope {
                                 val webpDef = async {
                                     FFmpegMediaConverter.convertVideoOrGifToAnimatedWebP(
-                                        context, uri, false, startSec, endSec, cfg, "WAudioSticker", "WAudioSticker", "",
+                                        context, uri, isGif, startSec, endSec, cfg, "WAudioSticker", "WAudioSticker", "",
                                         useMotorV2 = false, isBotJob = true
                                     )
                                 }

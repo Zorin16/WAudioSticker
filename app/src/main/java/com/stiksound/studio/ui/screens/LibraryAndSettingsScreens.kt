@@ -1404,9 +1404,11 @@ fun WhatsAppScreen(
     onResetSignal: () -> Unit,
     onToggleBotMode: (Boolean) -> Unit,
     onRefreshStatus: () -> Unit,
-    onRequestPairing: (String) -> Unit
+    onRequestPairing: (String) -> Unit,
+    onUnlinkNumber: () -> Unit
 ) {
     var phoneInput by remember { mutableStateOf("") }
+    var showUnlinkConfirmation by remember { mutableStateOf(false) }
     var showBotCommands by remember { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
@@ -1501,6 +1503,17 @@ fun WhatsAppScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text("Signal")
                             }
+                        }
+                    }
+
+                    if (engineStatus.linked) {
+                        OutlinedButton(
+                            onClick = { showUnlinkConfirmation = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Text(tr("Desvincular número", "Unlink number"))
                         }
                     }
 
@@ -1663,6 +1676,27 @@ fun WhatsAppScreen(
                 }
             }
         }
+    }
+    if (showUnlinkConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showUnlinkConfirmation = false },
+            title = { Text(tr("¿Desvincular este número?", "Unlink this number?")) },
+            text = {
+                Text(tr(
+                    "Se cerrará la sesión de WhatsApp en esta app y se borrará la vinculación guardada. Para volver a usar el bot tendrás que vincular el número otra vez.",
+                    "This will log WhatsApp out of this app and remove the saved link. To use the bot again, you will need to link the number again."
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showUnlinkConfirmation = false
+                    onUnlinkNumber()
+                }) { Text(tr("Desvincular", "Unlink"), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnlinkConfirmation = false }) { Text(tr("Cancelar", "Cancel")) }
+            }
+        )
     }
 }
 

@@ -41,7 +41,7 @@ import json, sys, urllib.request
 tag = sys.argv[1]
 req = urllib.request.Request(
     f"https://api.github.com/repos/nodejs-mobile/nodejs-mobile/releases/tags/{tag}",
-    headers={"User-Agent": "WAudioSticker-Setup/16.0.0"}
+    headers={"User-Agent": "WAudioSticker-Setup/17.0.0"}
 )
 rel = json.loads(urllib.request.urlopen(req).read().decode("utf-8"))
 for a in rel.get("assets", []):

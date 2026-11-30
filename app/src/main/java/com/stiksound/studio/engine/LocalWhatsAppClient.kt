@@ -18,6 +18,7 @@ data class EngineStatus(
     val pairingCode: String? = null,
     val botModeEnabled: Boolean = false,
     val botHandledCount: Int = 0,
+    val linked: Boolean = false,
     val label: String = "Servidor detenido"
 )
 
@@ -99,6 +100,7 @@ class LocalWhatsAppClient {
             client.newCall(req).execute().use { resp ->
                 val json = JSONObject(resp.body?.string().orEmpty())
                 val connected = json.optBoolean("connected", false)
+                val linked = json.optBoolean("linked", connected)
                 val code = if (json.isNull("pairingCode")) null else json.optString("pairingCode").takeIf { it.isNotBlank() && it != "null" }
                 EngineStatus(
                     running = resp.isSuccessful,
@@ -106,8 +108,10 @@ class LocalWhatsAppClient {
                     pairingCode = code,
                     botModeEnabled = json.optBoolean("botModeEnabled", false),
                     botHandledCount = json.optInt("botHandledCount", 0),
+                    linked = linked,
                     label = when {
                         connected -> "Online · WhatsApp conectado"
+                        linked -> "Online · Sesión vinculada, reconectando"
                         code != null -> "Online · Código listo"
                         else -> "Online y funcionando · Sin vincular"
                     }
@@ -141,6 +145,26 @@ class LocalWhatsAppClient {
             val raw = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) throw IllegalStateException(raw)
             "Sesión Signal reparada"
+        }
+    }
+
+    suspend fun setBotLanguage(languageCode: String) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("language", if (languageCode.lowercase() == "en") "en" else "es").toString()
+        val req = Request.Builder().url("$baseUrl/bot-language").post(body.toRequestBody(jsonMedia)).build()
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IllegalStateException(raw)
+        }
+    }
+
+    suspend fun unlinkNumber(): Boolean = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$baseUrl/unlink").post("{}".toRequestBody(jsonMedia)).build()
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IllegalStateException(raw)
+            val json = JSONObject(raw)
+            if (!json.optBoolean("ok", false)) throw IllegalStateException(raw)
+            json.optBoolean("logoutSent", false)
         }
     }
 

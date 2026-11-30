@@ -1,20 +1,36 @@
 # Changelog
 
-Todos los cambios relevantes de **WAudioSticker** se documentan en este archivo.
+Notable changes to WAudioSticker are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+## [17.0.0] - 2026-11-30
+
+### Added
+- WhatsApp bot support for image, video, GIF and audio files sent as documents, using MIME type and filename-extension detection.
+- Bilingual `!help` / `!ayuda` output, including a tip to send choppy or low-FPS source videos as documents to avoid WhatsApp's pre-processing compression.
+- A WhatsApp **Unlink number** action with a confirmation dialog.
+
+### Improved
+- Baileys keep-alive configuration and automatic reconnection with progressive backoff and a single pending reconnect timer.
+- Signal-session refresh with per-chat caching, success TTL and retry cooldown before media delivery.
+- App-to-bot language synchronization.
+- GIF document routing so the Kotlin media worker passes the GIF flag to both conversion engines.
+- Colab patch recovery and safe re-execution checks for the v17 build pipeline.
 
 ## [16.0.0] - 2026-11-29
 
-### Agregado
-- **Biblioteca y Carpetas estilo galería**: cuadrícula Masonry (`LazyVerticalStaggeredGrid`), barra de búsqueda, filtros rápidos (*Todos*, *Con audio*, *Animados*), alternador de densidad `2 col / 3 col`, portadas collage 3-en-1 para carpetas y menú radial interactivo Hold + Drag + Release (`PinterestRadialMenu.kt`).
-- **Selector reutilizable de color y degradados (`ColorStudioSheet.kt`)**: panel 2D HSV (saturación × luminosidad), barra Hue, opacidad, códigos HEX, sliders RGB, paleta curada, colores recientes/favoritos y degradados multipunto (2 a 5 puntos) lineales y radiales compartidos entre Fondo, Degradados, Borde y Texto.
-- **Deshacer / Rehacer reales (`EditorHistory.kt`)**: historial ligero de hasta 40 estados inmutables sin duplicar bitmaps ni videos en RAM.
-- **Cancelación cooperativa del procesamiento (`StickerCancelController`)**: botón **Cancelar** en la tarjeta de progreso del Editor que detiene procesos FFmpeg (`FFmpegKit.cancel()`), cancela corrutinas en curso y elimina temporales incompletos tanto en Motor v1 como en Motor v2.
-- **Animaciones Lottie (`StudioLottie.kt`)**: integración de `com.airbnb.android:lottie-compose:6.6.7` con 4 animaciones vectoriales en `res/raw/`, tinte dinámico adaptado al tema activo y respeto a `ANIMATOR_DURATION_SCALE`.
+### Added
+- Masonry-style sticker library with search, quick filters, density controls, folder collage covers and a radial action menu.
+- Reusable color and gradient studio with HSV, HEX and RGB controls, recent/favorite colors, and multi-stop linear and radial gradients.
+- Lightweight Undo / Redo history and cooperative cancellation for interactive sticker processing.
+- Lottie Compose animations with theme-aware tinting and system animation-scale support.
 
-### Cambiado
-- **Ajustes**: el selector de **Idioma** (Español / Inglés) ahora aparece primero arriba de todo.
-- **Iconos de la aplicación**: el launcher utiliza la variante `rounded` (`@mipmap/ic_launcher` sin máscara `roundIcon` forzada), conservando intacto el ícono adaptativo Material You (incluyendo capa monocromática) y el ícono de notificaciones.
-- **Recorte de video (`VideoTrimTimeline.kt`)**: línea de tiempo táctil con tira de fotogramas reales (*filmstrip*), cabezal en vivo y gestos independientes para inicio, fin y desplazamiento de ventana.
-- **Bot en segundo plano**: `LocalBotMediaServer` (`127.0.0.1:8788`) se ejecuta exclusivamente dentro del Foreground Service `:node_engine` con `stopWithTask="false"`, `PARTIAL_WAKE_LOCK` y `WifiLock` bajo demanda.
+### Changed
+- Moved the language selector to the top of Settings.
+- Updated launcher icon selection while preserving adaptive and monochrome icon assets.
+- Improved the video trim timeline with a filmstrip, live playhead and independent start/end/range gestures.
+- Moved the bot media worker into the dedicated foreground service process and added on-demand background locks.
+
+---
+
+[17.0.0]: https://github.com/t6mas/WAudioSticker/releases/tag/v17.0.0
+[16.0.0]: https://github.com/t6mas/WAudioSticker/releases/tag/v16.0.0

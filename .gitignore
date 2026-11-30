@@ -33,3 +33,13 @@ google-services.json
 Thumbs.db
 *.tmp
 *.log
+
+# WhatsApp session data and local diagnostics (never publish)
+wa_auth/
+**/wa_auth/
+stiksound_engine.log
+bot_worker.log
+bot_process_state.json
+
+# Local editor / generated Node artifacts
+node_engine/.cache/

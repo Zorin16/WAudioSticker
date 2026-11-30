@@ -1,29 +1,62 @@
-# Arquitectura técnica de WAudioSticker (v16.0.0)
+# WAudioSticker Architecture (v17.0.0)
 
-## Visión general de procesos
+## Runtime overview
 
-WAudioSticker utiliza una arquitectura Android multiproceso para mantener el motor de WhatsApp y el Bot público operativos incluso cuando el usuario cierra la aplicación desde Recientes:
+WAudioSticker separates its Android UI from the embedded WhatsApp engine and bot media worker.
 
-1. **Proceso UI (`com.stiksound.studio`)**:
-   - `MainActivity.kt`: host Jetpack Compose + Material 3, navegación con barra flotante personalizable y 5 transiciones GPU.
-   - `ui/screens/EditorScreen.kt`: lienzo táctil (`TextureView` para video en tiempo real), recorte `VideoTrimTimeline.kt` (filmstrip + gestos `START`/`END`/`MOVE`), `ColorStudioSheet.kt` (HSV/HEX/RGB + degradados lineales y radiales), Undo/Redo ligero (`EditorHistory.kt`) y cancelación cooperativa (`StickerCancelController`).
-   - `ui/screens/LibraryAndSettingsScreens.kt` + `PinterestRadialMenu.kt`: galería Masonry (`LazyVerticalStaggeredGrid`), portadas collage 3-en-1 para carpetas, menú radial Hold+Drag+Release, importación/exportación `.stks` y pantalla de Ajustes.
-   - `ui/screens/AudioScreen.kt`: extracción lossless de audio y grabación directa.
-   - `ui/screens/StudioLottie.kt` + `StickerProcessStatus.kt`: animaciones Lottie vectoriales con tinte dinámico y respeto a `ANIMATOR_DURATION_SCALE`.
+### Android UI process — `com.stiksound.studio`
 
-2. **Proceso en segundo plano (`:node_engine`, `WhatsAppEngineService`)**:
-   - Servicio `Foreground` (`foregroundServiceType="dataSync"`, `stopWithTask="false"`, `START_STICKY` + `onTaskRemoved`).
-   - Ejecuta **Node.js embebido** (`nodejs-mobile` vía JNI `native-lib.cpp`) corriendo `node_engine/main.js` (`@whiskeysockets/baileys` + `coelho_sound_sticker.mjs`) en `127.0.0.1:8787`.
-   - Ejecuta **exclusivamente** `LocalBotMediaServer` en `127.0.0.1:8788` dentro del mismo proceso Foreground con `PARTIAL_WAKE_LOCK` y `WifiLock` bajo demanda.
-   - Sincroniza logs (`bot_worker.log`) y estado del bot (`bot_process_state.json`) con la UI a través de `filesDir`.
+- `MainActivity.kt` hosts the Jetpack Compose application, navigation and editor workflows.
+- `engine/FFmpegMediaConverter.kt` performs media conversion and audio extraction.
+- `engine/SimpleStickerNativeEncoder.kt` hosts the native WebP/Opus conversion path.
+- `engine/StickerImageProcessor.kt` handles still-image rendering and visual effects.
+- `engine/LocalWhatsAppClient.kt` communicates with the local Node.js engine over loopback HTTP.
+- `ui/screens/LibraryAndSettingsScreens.kt` contains the library, WhatsApp controls and settings UI.
 
-## Motores de conversión WebP y Audio
+### Foreground service process — `:node_engine`
 
-- **Motor v1 (`FFmpegMediaConverter.kt`)**:
-  - Fast-path `crop=512:512` sin re-render para videos simples.
-  - Selección adaptativa ponderada por movimiento, búsqueda binaria de calidad por muestras y codificación ANMF delta paralela.
-  - Sincronización de audio Opus vía FFmpegKit (`dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9`).
-- **Motor v2 (`SimpleStickerNativeEncoder.kt` + `webp_anim_jni.cpp`)**:
-  - Port completo del pipeline de `racconrad/Simple-Sticker`: decodificación secuencial por lotes (`MediaMetadataRetriever.getFramesAtIndex`), codificación nativa `libwebp` C++ (`WebPAnimEncoder`), codificación Opus por hardware (`MediaCodec` + muxer `SimpleStickerOggOpus.kt`), inyección EXIF `sound-sha256` (`SimpleStickerWebpExif.kt`) y límite estricto de 500 KiB.
-- **Cancelación cooperativa (`StickerCancelController`)**:
-  - Actúa únicamente sobre trabajos interactivos de la App (`!isBot`), deteniendo `FFmpegKit.cancel()`, cancelando el `Job` de corrutinas y limpiando directorios temporales en `cacheDir`.
+`WhatsAppEngineService` runs as an Android foreground service with `stopWithTask="false"`. It starts:
+
+1. The embedded Node.js runtime (`nodejs-mobile`) through JNI (`native-lib.cpp`).
+2. `node_engine/main.js`, which runs Baileys and hosts the local HTTP API on `127.0.0.1:8787`.
+3. `LocalBotMediaServer`, which exposes the media conversion worker on `127.0.0.1:8788`.
+
+The service uses on-demand partial WakeLock and Wi-Fi lock behavior so background processing can continue while a conversion is active. Android and device-vendor background restrictions may still apply.
+
+## Local HTTP endpoints
+
+### Node.js engine — `127.0.0.1:8787`
+
+The local client and engine use endpoints for status, logs, pairing, bot mode, bot language, Signal session reset, sound-sticker sending, shutdown and unlinking. The `/unlink` endpoint attempts a remote WhatsApp logout, clears local credentials, disables the bot and blocks automatic reconnection until a new pairing request is made.
+
+### Bot media worker — `127.0.0.1:8788`
+
+The Node process forwards media paths and conversion options to the Kotlin worker. The worker handles image conversion, video/GIF conversion, probing, and image-plus-audio workflows. Temporary media outputs are removed by the Node bot handler after sending.
+
+## WhatsApp connection lifecycle
+
+- Baileys is initialized with a persisted multi-file auth state in the app-private data directory.
+- The socket is configured with explicit keep-alive and connection/query timeouts.
+- Reconnection is scheduled through a single timer with progressive delays to prevent duplicate sockets and retry storms.
+- Manual unlinking sets a disconnect guard so stale credentials cannot trigger automatic reconnection.
+- Signal session refresh is cached per destination with a success TTL and retry cooldown; media send paths share the same helper.
+- The bot language is synchronized from the app language setting and drives the `!help` / `!ayuda` message.
+
+## Document-aware bot media pipeline
+
+The bot unwraps common WhatsApp message wrappers and classifies normal media messages or `documentMessage` payloads by MIME type and file extension. It keeps the original extension when creating temporary files and routes supported images, videos, GIFs and audios to the appropriate worker operation.
+
+For GIF documents, the Node request includes an `isGif` flag and the Kotlin worker passes it into both the FFmpeg and native conversion functions. `!sp` is intended for videos; GIFs should use `!s` or `!sc`.
+
+## Conversion engines
+
+- **Motor v1:** FFmpeg-based WebP animation creation, adaptive frame sampling and audio extraction.
+- **Motor v2:** native `libwebp` C++ `WebPAnimEncoder` via JNI plus Android `MediaCodec` audio encoding.
+- The settings page stores independent Motor v2 preferences for app-created and bot-created stickers.
+
+## Data and privacy boundaries
+
+- WhatsApp auth files are stored in app-private storage and are not part of this repository.
+- Node and Kotlin communicate over loopback addresses only; the project does not require a WAudioSticker-hosted backend.
+- Media processing occurs locally, while WhatsApp communication and optional third-party media lookup still require network access.
+- Generated native libraries, cloned dependency trees and Node build archives are produced by the preparation scripts and ignored by Git.

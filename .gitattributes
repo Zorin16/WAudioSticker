@@ -1,0 +1,13 @@
+# Normalize text files across operating systems.
+* text=auto eol=lf
+
+# Keep binary assets untouched.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.jar binary
+*.zip binary
+*.so binary
+*.apk binary

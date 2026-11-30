@@ -201,6 +201,12 @@ fun StikSoundApp() {
     }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
+    LaunchedEffect(themeSettings.language, engineStatus.running) {
+        if (engineStatus.running) {
+            runCatching { waClient.setBotLanguage(themeSettings.language.code) }
+        }
+    }
+
     LaunchedEffect(Unit) {
         val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1179,6 +1185,19 @@ fun StikSoundApp() {
                                         val code = waClient.requestPairingCode(phone)
                                         engineStatus = engineStatus.copy(pairingCode = code, label = "Online · Código listo")
                                         toast("Código: $code")
+                                    }.onFailure { toast("Error: ${it.message}") }
+                                }
+                            },
+                            onUnlinkNumber = {
+                                scope.launch {
+                                    runCatching {
+                                        val remoteLogoutConfirmed = waClient.unlinkNumber()
+                                        engineStatus = waClient.getStatus()
+                                        toast(if (themeSettings.language == com.stiksound.studio.ui.theme.AppLanguage.EN) {
+                                            if (remoteLogoutConfirmed) "Number unlinked" else "Local link cleared. Check WhatsApp > Linked devices if it still appears."
+                                        } else {
+                                            if (remoteLogoutConfirmed) "Número desvinculado" else "Se borró la vinculación local. Revisá Dispositivos vinculados en WhatsApp si todavía aparece."
+                                        })
                                     }.onFailure { toast("Error: ${it.message}") }
                                 }
                             }

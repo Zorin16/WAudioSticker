@@ -52,7 +52,7 @@ try {
     $LibNodeSo = Join-Path $LibNodeDir "bin\arm64-v8a\libnode.so"
     $NodeH = Join-Path $LibNodeDir "include\node\node.h"
     if (-not (Test-Path $LibNodeSo) -or -not (Test-Path $NodeH)) {
-        $Rel = Invoke-RestMethod -Uri "https://api.github.com/repos/nodejs-mobile/nodejs-mobile/releases/tags/$NodeJsMobileTag" -Headers @{ "User-Agent" = "WAudioSticker-Setup/16.0.0" }
+        $Rel = Invoke-RestMethod -Uri "https://api.github.com/repos/nodejs-mobile/nodejs-mobile/releases/tags/$NodeJsMobileTag" -Headers @{ "User-Agent" = "WAudioSticker-Setup/17.0.0" }
         $AssetUrl = $null
         foreach ($a in $Rel.assets) {
             if ($a.name.ToLower().Contains("android") -and $a.name.ToLower().EndsWith(".zip")) {

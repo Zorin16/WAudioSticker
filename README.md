@@ -1,171 +1,262 @@
 <div align="center">
 
-![WAudioSticker Banner](docs/assets/banner.png)
+<img src="docs/assets/banner.png" alt="WAudioSticker — Sound stickers, video series and WhatsApp bot" width="100%" />
 
-# WAudioSticker
+[![Android Build](https://github.com/t6mas/WAudioSticker/actions/workflows/android-build.yml/badge.svg)](https://github.com/t6mas/WAudioSticker/actions/workflows/android-build.yml)
+![Version](https://img.shields.io/badge/version-17.0.0-8B7CFF)
+![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
+![ABI](https://img.shields.io/badge/ABI-arm64--v8a-6574CD)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF)
 
-**Estudio Android para crear stickers con sonido, series automáticas de video, cuadrículas y bot público de WhatsApp ejecutándose localmente en el dispositivo.**
+**Create animated WhatsApp stickers with synchronized audio — directly on your Android device.**
 
-[English Version (README_EN.md)](README_EN.md) · [Arquitectura técnica](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Descargas (Releases)](#descargas-y-releases)
+[User Guide](docs/USER_GUIDE.md) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/t6mas/WAudioSticker/releases)
+
+[Español](README_ES.md)
 
 </div>
 
-## 1. Descripción
+---
 
-**WAudioSticker** (`com.stiksound.studio`, versión **16.0.0** / `versionCode = 71`) es una aplicación Android escrita en **Kotlin + Jetpack Compose (Material 3)** que integra un motor autónomo de **Node.js + Baileys** (`nodejs-mobile`) directamente en el dispositivo. Permite crear, editar, organizar y enviar stickers estáticos, animados y **stickers con audio sincronizado** a WhatsApp, además de operar un bot público en segundo plano sin depender de servidores externos.
+## Overview
 
-## 2. Características principales
+**WAudioSticker** is an Android sticker studio built with Kotlin and Jetpack Compose. It combines a touch-first editor, a searchable sticker library, two WebP conversion engines, and an optional WhatsApp bot powered by an embedded Node.js/Baileys runtime.
 
-- **Editor táctil avanzado**:
-  - Previsualización de video en tiempo real (`TextureView`), recorte con línea de tiempo de fotogramas (*filmstrip*), cabezal en vivo y gestos independientes para inicio, fin y desplazamiento de ventana (`VideoTrimTimeline.kt`).
-  - **Selector reutilizable de color y degradados (`ColorStudioSheet.kt`)**: panel 2D HSV (saturación × luminosidad), barra Hue, opacidad opcional, entrada HEX, sliders RGB, colores recientes/favoritos y degradados multipunto (2 a 5 puntos) lineales y radiales compartidos en Fondo, Degradados, Borde y Texto.
-  - **Deshacer / Rehacer (`EditorHistory.kt`)**: historial ligero de hasta 40 estados sin duplicar bitmaps ni videos en memoria.
-  - **Cancelación cooperativa real (`StickerCancelController`)**: detiene procesos FFmpeg y corrutinas en curso y elimina archivos temporales incompletos.
-  - **Series automáticas de 10 s** para videos largos, cuadrículas 2×2 / 3×3, texto curvo con fuentes `.ttf` personalizadas y búsqueda de GIFs en Tenor.
-- **Doble motor de conversión WebP + Audio (configurable en Ajustes)**:
-  - **Motor v1 (`FFmpegMediaConverter.kt`)**: ruta rápida `crop=512:512`, selección adaptativa ponderada por movimiento, búsqueda binaria de calidad y codificación ANMF delta paralela.
-  - **Motor v2 (`SimpleStickerNativeEncoder.kt` + `webp_anim_jni.cpp`)**: pipeline nativo C++ `libwebp` (`WebPAnimEncoder`), codificación Opus por hardware (`MediaCodec`), EXIF `sound-sha256` y límite estricto de 500 KiB.
-- **Biblioteca y Carpetas estilo galería**:
-  - Cuadrícula Masonry (`LazyVerticalStaggeredGrid`) con búsqueda, filtros (*Todos*, *Con audio*, *Animados*), densidad `2 col / 3 col` y **menú radial interactivo Hold + Drag + Release** (`PinterestRadialMenu.kt`).
-  - Carpetas con portadas collage 3-en-1, selección múltiple, envío de packs y exportación/importación `.stks`.
-- **Bot público autónomo en segundo plano**:
-  - Servicio `Foreground` dedicado en `:node_engine` (`WhatsAppEngineService` + `LocalBotMediaServer` en `127.0.0.1:8788`), `stopWithTask="false"`, `PARTIAL_WAKE_LOCK` y `WifiLock` bajo demanda.
-  - Comandos soportados: `!s`, `!sp`, `!sa`, `!mudo`, `!sc`, `!ayuda`, `!ping`.
-- **Personalización y animaciones**:
-  - Idioma (Español / Inglés) en el primer lugar de Ajustes, temas Claro / Oscuro / AMOLED / Material You, barra flotante personalizable con 5 transiciones GPU y animaciones vectoriales **Lottie Compose** con tinte dinámico y respeto a `ANIMATOR_DURATION_SCALE`.
+The app is designed to keep media processing on-device. The WhatsApp engine and bot worker run locally in a dedicated Android foreground service; no WAudioSticker-hosted backend is required.
 
-## 3. Capturas de pantalla
+> **Current source release:** `17.0.0` · `versionCode 72` · `arm64-v8a` only · Android 8.0+ (`minSdk 26`).
 
-| Editor y Timeline | Selector de Color y Degradados | Biblioteca y Menú Radial |
-| :---: | :---: | :---: |
-| ![Editor y Timeline](docs/screenshots/01_editor.png) | ![Selector de Color y Degradados](docs/screenshots/02_color_studio.png) | ![Biblioteca y Menú Radial](docs/screenshots/03_library_pinterest.png) |
+## Highlights
 
-| Carpetas Collage 3-en-1 | Bot y WhatsApp | Ajustes |
-| :---: | :---: | :---: |
-| ![Carpetas Collage 3-en-1](docs/screenshots/04_folders_collage.png) | ![Bot y WhatsApp](docs/screenshots/05_whatsapp_bot.png) | ![Ajustes](docs/screenshots/06_settings.png) |
+<table>
+<tr>
+<td width="50%">
 
-## 4. Tecnologías utilizadas
+### 🎬 Sticker editor
+- Video preview and frame-based trim timeline.
+- Sound-synced animated stickers.
+- Text, filters, crop modes and custom fonts.
+- 2×2 / 3×3 grids and automatic 10-second video series.
+- Cooperative processing cancellation and Undo / Redo.
 
-- **Android / UI**: Kotlin `2.0.21`, Android Gradle Plugin `8.7.3`, Gradle `8.11.1`, Jetpack Compose BOM `2025.02.00`, Material 3 `1.4.0`, `androidx.core:core-splashscreen:1.0.1`, DataStore Preferences `1.1.2`.
-- **Animaciones**: `com.airbnb.android:lottie-compose:6.6.7`.
-- **Multimedia y nativo**: `dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9`, Android NDK `27.2.12479018`, CMake `3.22.1`, `libwebp` (C++ JNI), `MediaCodec` Opus.
-- **Motor WhatsApp embebido**: `nodejs-mobile` (`arm64-v8a`), `@whiskeysockets/baileys`, `pino`, `coelho_sound_sticker.mjs`, OkHttp `4.12.0`.
+</td>
+<td width="50%">
 
-## 5. Arquitectura del proyecto
+### 🎨 Creative tools
+- HSV, HEX and RGB color selection.
+- Multi-stop linear and radial gradients.
+- Text and outline styling.
+- Tenor GIF search.
+- Lottie feedback animations.
 
-WAudioSticker separa la interfaz de usuario (`com.stiksound.studio`) del motor de WhatsApp y el worker multimedia del bot (`:node_engine`), asegurando que el bot continúe procesando y enviando stickers incluso cuando la aplicación está cerrada. Consultá los detalles completos en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+</td>
+</tr>
+<tr>
+<td width="50%">
 
-## 6. Estructura de directorios
+### 🗂️ Sticker library
+- Masonry-style gallery with search and filters.
+- Folders with collage covers.
+- Multi-select and batch actions.
+- `.stks` pack import and export.
+- Radial actions and compact/list layouts.
 
-```text
-WAudioSticker/
-├── .github/workflows/android-build.yml   # Workflow opcional de CI en GitHub Actions
-├── app/
-│   ├── build.gradle.kts
-│   ├── proguard-rules.pro
-│   └── src/main/
-│       ├── AndroidManifest.xml
-│       ├── cpp/                          # CMakeLists.txt, native-lib.cpp, webp_anim_jni.cpp
-│       ├── java/com/stiksound/studio/    # Código fuente Kotlin (27 archivos)
-│       └── res/                          # Iconos (rounded + Material You + Splash) y JSONs Lottie
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── assets/                           # Banner e iconos oficiales
-│   └── screenshots/                      # Guía para agregar capturas reales
-├── gradle/wrapper/                       # Gradle Wrapper completo (8.11.1)
-├── node_engine/                          # Código fuente del motor Baileys (main.js, package.json)
-├── scripts/
-│   ├── prepare_native_deps.sh            # Preparación de dependencias nativas (Linux / macOS)
-│   └── prepare_native_deps.ps1           # Preparación de dependencias nativas (Windows PowerShell)
-├── CHANGELOG.md
-├── gradlew / gradlew.bat
-├── build.gradle.kts
-├── settings.gradle.kts
-└── gradle.properties
+</td>
+<td width="50%">
+
+### 🤖 On-device WhatsApp bot
+- Static, animated and sound-sticker workflows.
+- Accepts media sent as WhatsApp documents.
+- Bilingual `!help` / `!ayuda` output.
+- Keep-alive, reconnect backoff and Signal-session refresh.
+- Pairing and unlink controls in the app.
+
+</td>
+</tr>
+</table>
+
+## Screenshots
+
+| Editor & trim timeline | Color & gradient studio | Library & radial menu |
+|:---:|:---:|:---:|
+| ![Editor](docs/screenshots/01_editor.png) | ![Color Studio](docs/screenshots/02_color_studio.png) | ![Library](docs/screenshots/03_library_pinterest.png) |
+
+| Folder collages | WhatsApp bot | Settings |
+|:---:|:---:|:---:|
+| ![Folders](docs/screenshots/04_folders_collage.png) | ![WhatsApp Bot](docs/screenshots/05_whatsapp_bot.png) | ![Settings](docs/screenshots/06_settings.png) |
+
+## Getting started
+
+### Install the app
+
+1. Open the [GitHub Releases](https://github.com/t6mas/WAudioSticker/releases) page.
+2. Download the latest `arm64-v8a` APK.
+3. Install it on an Android 8.0+ device. Android may ask you to allow installation from your browser or file manager.
+4. Open WAudioSticker and grant the permissions requested by the features you use.
+
+The repository's GitHub Actions workflow builds a **Debug APK** artifact. A signed, production-ready release APK must be created and signed separately by the maintainer.
+
+### Create your first sticker
+
+1. Open the **Editor** tab and import a photo or video.
+2. For a video, use the timeline handles to choose the segment. Animated stickers are limited by WhatsApp's sticker constraints; the app's encoder targets a 512 × 512 WebP output and a 500 KiB sticker size ceiling.
+3. Customize the crop, background, text, colors, gradients or other available effects.
+4. Enable audio when the source and workflow support it, then create the sticker.
+5. Save it to your library or send it to your own chat / selected WhatsApp destination.
+
+Use the **Audio** tab for the app's audio tools. The **Library** tab is where you can search, organize, batch-select, import and export sticker packs.
+
+## WhatsApp bot tutorial
+
+The bot runs on the Android device. Keep the app's WhatsApp engine running while you want the bot to respond.
+
+### 1. Link WhatsApp
+
+1. Open the **WhatsApp** tab.
+2. Tap **Start engine**.
+3. Enter your phone number with its country code, digits only (do not include `+`).
+4. Tap **Pair** and wait for the pairing code.
+5. On your phone, open WhatsApp → **Linked devices** → **Link a device** → choose the phone-number linking option (the exact wording can vary by WhatsApp version) and enter the code.
+6. Return to WAudioSticker and confirm that the status shows **WhatsApp Connected**.
+
+### 2. Enable the bot
+
+Turn on the **Bot** switch in the WhatsApp tab. Messages sent to the linked WhatsApp account can now trigger the commands below. The bot and your personal **Self Chat** setting are separate controls.
+
+### 3. Use a command
+
+You can put a command in a media caption or reply to a media message with the command.
+
+| Command | What it does | Accepted input |
+|:--|:--|:--|
+| `!s` / `!sticker` | Creates a sticker. Videos can retain synchronized audio where supported. | Photo, video or GIF; regular media or document |
+| `!sp` / `!partes` | Splits a long video into consecutive stickers of up to 10 seconds each. | Video; regular media or MP4 document |
+| `!sa` | Combines a still image with a separate audio clip. Send the image with `!sa`, then send the audio when prompted. | Image/document, followed by audio, voice note or audio document (up to 10 seconds) |
+| `!mudo` | Creates an animated sticker without audio. | Video or supported animated media |
+| `!sc` | Creates a circular sticker. | Photo, video or GIF |
+| `!ping` | Checks whether the bot is responding. | Text command |
+| `!ayuda` / `!help` | Shows the command list and media tip in the selected app language. | Text command |
+
+### Send videos as documents to avoid WhatsApp compression
+
+If a generated video sticker looks choppy or has a low frame rate, send the **original video as a Document** instead of sending it through WhatsApp's regular video picker. This helps prevent WhatsApp from recompressing the media before WAudioSticker receives it. The bot also recognizes supported image, GIF and audio documents.
+
+**Important:** sending a file as a document does not restore quality already lost in an earlier export. Use the original source file whenever possible.
+
+### Unlink a number
+
+In the WhatsApp tab, tap **Unlink number** and confirm. WAudioSticker clears the local pairing credentials and attempts to log out the linked WhatsApp session. If WhatsApp does not confirm the remote logout, check WhatsApp → Linked devices on your phone and remove the device there as well.
+
+For troubleshooting and additional details, see the [full user guide](docs/USER_GUIDE.md).
+
+## Build from source
+
+### Requirements
+
+| Tool | Version / package |
+|:--|:--|
+| JDK | 17 |
+| Android SDK | Platform 35, Build Tools 35.0.0 |
+| Android NDK | 27.2.12479018 |
+| CMake | 3.22.1 |
+| Gradle | 8.11.1 (included wrapper) |
+| Node.js | 20+ with npm / npx |
+| Git | Required by the dependency setup scripts |
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/t6mas/WAudioSticker.git
+cd WAudioSticker
 ```
 
-## 7. Requisitos para desarrolladores
-
-- **JDK**: Java 17
-- **Android SDK**: `platforms;android-35` y `build-tools;35.0.0` (`minSdk = 26`, `targetSdk = 35`, ABI `arm64-v8a`)
-- **Android NDK & CMake**: `ndk;27.2.12479018` y `cmake;3.22.1`
-- **Node.js**: 20+ (`npm` y `npx`)
-- **Herramientas CLI**: `git`, `curl` y `unzip` (en Linux/macOS) o PowerShell 5.1+ (en Windows)
-
-## 8. Preparación de dependencias nativas
-
-Las versiones exactas de `nodejs-mobile` (`v18.20.4`), `libwebp` (`v1.6.0`) y `esbuild` (`0.28.2`) están fijadas en [`scripts/deps-versions.env`](scripts/deps-versions.env) (ver [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md)). Preparalas antes de compilar:
+### 2. Prepare native and Node dependencies
 
 **Linux / macOS:**
+
 ```bash
-chmod +x scripts/prepare_native_deps.sh
+chmod +x gradlew scripts/prepare_native_deps.sh
 ./scripts/prepare_native_deps.sh
 ```
 
-**Windows (PowerShell):**
+**Windows PowerShell:**
+
 ```powershell
 .\scripts\prepare_native_deps.ps1
 ```
 
-## 9. Compilar con Android Studio
+The script downloads the pinned `nodejs-mobile` and `libwebp` sources, installs the Node.js dependencies and creates the Node project archive used by the Android app. `coelho_sound_sticker.mjs` is optional; the Node engine contains a fallback sound-sticker implementation. Use `--require-coelho` (Linux/macOS) or `-RequireCoelho` (PowerShell) only when you explicitly want the build to fail if that optional module cannot be prepared.
 
-1. Cloná o descargá el repositorio:
-   ```bash
-   git clone https://github.com/<GITHUB_OWNER>/<GITHUB_REPO>.git WAudioSticker
-   cd WAudioSticker
-   ```
-2. Ejecutá el script de dependencias nativas (`./scripts/prepare_native_deps.sh` en Linux/macOS o `.\scripts\prepare_native_deps.ps1` en Windows).
-3. Abrí la carpeta `WAudioSticker` en **Android Studio**.
-4. Verificá en **SDK Manager** que estén instalados **Android 15 (API 35)**, **NDK 27.2.12479018** y **CMake 3.22.1**.
-5. Esperá a que finalice **Gradle Sync** (usará automáticamente el Gradle Wrapper `8.11.1` incluido).
-6. Compilá desde **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-7. El APK generado se encontrará en:
-   `app/build/outputs/apk/debug/app-debug.apk`
+Generated native libraries and archives are intentionally excluded from Git. Do not commit `app/libnode/`, `app/src/main/cpp/libwebp/` or `app/src/main/assets/nodejs-project.zip`.
 
-## 10. Compilar por terminal
-
-Una vez preparadas las dependencias nativas (paso 8):
-
-**Windows (CMD / PowerShell):**
-```bat
-gradlew.bat assembleDebug
-```
+### 3. Build the Debug APK
 
 **Linux / macOS:**
+
 ```bash
-chmod +x gradlew
 ./gradlew assembleDebug
 ```
 
-El APK generado quedará en `app/build/outputs/apk/debug/app-debug.apk`.
+**Windows:**
 
-> De manera opcional, el repositorio incluye `.github/workflows/android-build.yml` para compilar APKs Debug desde GitHub Actions en `push`, `pull_request` o ejecución manual (`workflow_dispatch`).
+```powershell
+.\gradlew.bat assembleDebug
+```
 
-## 11. Instalación para usuarios finales
+The APK is generated at:
 
-No necesitás compilar el proyecto para usar WAudioSticker:
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
 
-1. Ingresá a la sección **Releases** del repositorio en GitHub.
-2. Descargá el archivo `.apk` de la versión más reciente (`arm64-v8a`, Android 8.0 o superior).
-3. Abrí el archivo `.apk` en tu dispositivo Android y habilitá la instalación desde orígenes desconocidos si el sistema lo solicita.
-4. Instalá y abrí **WAudioSticker**.
+You can also open the repository root in Android Studio after running the dependency preparation script.
 
-## 12. Descargas y Releases
+### GitHub Actions
 
-- **Página de Releases**: `https://github.com/t6mas/WAudioSticker/releases/`
-- **Historial de cambios**: consultá [`CHANGELOG.md`](CHANGELOG.md).
+The workflow at [`.github/workflows/android-build.yml`](.github/workflows/android-build.yml) builds the arm64 Debug APK on pushes, pull requests and manual dispatch. Download the artifact from the relevant Actions run. The workflow does not sign a Play Store release APK.
 
-## 13. Créditos y dependencias de terceros
+## Project layout
 
-| Proyecto / Librería | Uso en WAudioSticker | Licencia |
-| --- | --- | --- |
-| [nodejs-mobile](https://github.com/nodejs-mobile/nodejs-mobile) | Runtime Node.js embebido (`arm64-v8a`) | MIT |
-| [WhiskeySockets/Baileys](https://github.com/WhiskeySockets/Baileys) | Cliente WhatsApp Web en Node.js | MIT |
-| [coelhobugado/whatsapp-figurinhas-com-som](https://github.com/coelhobugado/whatsapp-figurinhas-com-som) | Envío de stickers con sonido en Baileys | MIT |
-| [webmproject/libwebp](https://github.com/webmproject/libwebp) | Codificador nativo C++ WebP animado | BSD-3-Clause |
-| [airbnb/lottie-android](https://github.com/airbnb/lottie-android) | Animaciones vectoriales Lottie en Jetpack Compose | Apache-2.0 |
-| `dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9` | Procesamiento multimedia y audio Opus | **LGPL-3.0 / GPL** |
+```text
+WAudioSticker/
+├── .github/                 # CI workflow, issue forms and PR template
+├── app/src/main/            # Android manifest, Kotlin, Compose UI, resources and JNI
+├── docs/                    # User guide, architecture, dependency notes and screenshots
+├── node_engine/             # Baileys engine source (main.js and package.json)
+├── scripts/                 # Native dependency preparation for Linux/macOS and Windows
+├── gradle/wrapper/          # Gradle Wrapper
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── README.md
+├── README_ES.md
+└── gradlew / gradlew.bat
+```
 
-## 14. Contribuciones
+## Privacy, safety and limitations
 
-Las sugerencias, reportes de errores y Pull Requests son bienvenidos. Antes de abrir un PR, asegurate de que el proyecto compile limpiamente con `./gradlew assembleDebug` (o `gradlew.bat assembleDebug`) y respetá el formato definido en `.editorconfig`.
+- Media processing is performed locally by the Android app. The WhatsApp bot connects to WhatsApp through the embedded Baileys client; it is not an official WhatsApp or Meta product.
+- WhatsApp pairing credentials are stored in the app's private local storage. **Never share `wa_auth`, logs, pairing codes or a device backup containing app data.** They are not part of this source repository.
+- The app currently targets the `arm64-v8a` ABI only.
+- Background execution is subject to Android battery management and device-vendor restrictions. Allow background activity / disable battery optimization for WAudioSticker if your device aggressively stops the service.
+- WhatsApp may change its protocol at any time. Bot compatibility and sound-sticker rendering can vary by WhatsApp version and recipient client.
+- Baileys is an unofficial WhatsApp Web client. Use it at your own discretion and review WhatsApp's applicable terms.
+
+## Dependencies and licensing
+
+Third-party dependency versions, license notices and redistribution considerations are documented in [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md).
+
+**Project license status:** this source package does not currently include a root `LICENSE` file. The maintainer should choose and add a license for the original WAudioSticker code before inviting reuse or accepting external contributions. Third-party component licenses remain separate and must be respected.
+
+## Contributing
+
+Bug reports, feature suggestions and pull requests are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before submitting a change. For security-sensitive reports, follow [`SECURITY.md`](SECURITY.md).
+
+---
+
+<div align="center">
+
+**WAudioSticker · v17.0.0**  
+Made for creative sticker workflows on Android.
+
+</div>

@@ -13,8 +13,8 @@ android {
         applicationId = "com.stiksound.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 71
-        versionName = "16.0.0"
+        versionCode = 72
+        versionName = "17.0.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
