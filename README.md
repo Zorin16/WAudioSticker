@@ -260,3 +260,4 @@ Bug reports, feature suggestions and pull requests are welcome. Please read [`CO
 Made for creative sticker workflows on Android.
 
 </div>
+
