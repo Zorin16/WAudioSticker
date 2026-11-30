@@ -246,7 +246,7 @@ WAudioSticker/
 
 Third-party dependency versions, license notices and redistribution considerations are documented in [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md).
 
-**Project license status:** this source package does not currently include a root `LICENSE` file. The maintainer should choose and add a license for the original WAudioSticker code before inviting reuse or accepting external contributions. Third-party component licenses remain separate and must be respected.
+The license for the original WAudioSticker source code is defined in the root [`LICENSE`](LICENSE) file. Third-party components remain subject to their own licenses. Review [`docs/DEPENDENCIES_AND_LICENSES.md`](docs/DEPENDENCIES_AND_LICENSES.md) before redistributing bundled components.
 
 ## Contributing
 
@@ -256,7 +256,7 @@ Bug reports, feature suggestions and pull requests are welcome. Please read [`CO
 
 <div align="center">
 
-**WAudioSticker · v17.0.0**  
+**WAudioSticker · v17.0.0**
 Made for creative sticker workflows on Android.
 
 </div>
