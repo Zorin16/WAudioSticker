@@ -332,7 +332,7 @@ object FFmpegMediaConverter {
             val output = session?.output.orEmpty()
             val supported = session != null && ReturnCode.isSuccess(session.returnCode) &&
                 output.contains("libwebp_anim", ignoreCase = true) &&
-# skipped shell:                 !output.contains("not recognized", ignoreCase = true)
+                !output.contains("not recognized", ignoreCase = true)
             cachedLibWebpAnimSupport = supported
             AppLogger.log("WEBP_CAP", "libwebp_anim=${if (supported) "disponible" else "no disponible"}; probe=${System.currentTimeMillis() - started}ms; rc=${session?.returnCode}; detalle=${output.lineSequence().filter { it.contains("webp", true) || it.contains("error", true) }.take(2).joinToString(" | ").take(180)}")
             return supported
