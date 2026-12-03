@@ -13,6 +13,7 @@ if (!globalThis.crypto) {
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { pipeline: streamPipeline } = require('stream/promises');
 
 const PORT = 8787;
 const DATA_DIR = process.env.STIKSOUND_DATA_DIR || __dirname;
@@ -91,9 +92,51 @@ let state = {
 let _baileysMod = null;
 async function loadBaileys() {
   if (!_baileysMod) {
-    _baileysMod = await import('@whiskeysockets/baileys');
+    const ns = await import('@whiskeysockets/baileys');
+    // Baileys 6.x es CommonJS: con import() dinámico ns.default es TODO module.exports (un objeto)
+    // y la función real queda en ns.makeWASocket / ns.default.default. Normalizamos.
+    const cjs = (ns.default && typeof ns.default === 'object') ? ns.default : {};
+    const factory = [ns.makeWASocket, cjs.makeWASocket, cjs.default, ns.default].find((f) => typeof f === 'function');
+    if (!factory) throw new Error('No se encontró makeWASocket en @whiskeysockets/baileys');
+    _baileysMod = Object.assign({}, cjs, ns, { default: factory, makeWASocket: factory });
   }
   return _baileysMod;
+}
+
+// Versión de WhatsApp Web de respaldo (solo si no se puede leer la versión en vivo).
+const WA_FALLBACK_VERSION = [2, 3000, 1057098192];
+
+function fetchWaWebVersionLive(timeoutMs = 8000, depth = 0, url = 'https://web.whatsapp.com/sw.js') {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    try {
+      const req = require('https').get(url, {
+        headers: {
+          'sec-fetch-site': 'none',
+          'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+        },
+        timeout: timeoutMs
+      }, (res) => {
+        if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && depth < 3) {
+          res.resume();
+          fetchWaWebVersionLive(timeoutMs, depth + 1, new URL(res.headers.location, url).toString()).then(finish);
+          return;
+        }
+        if (res.statusCode !== 200) { res.resume(); finish(null); return; }
+        let data = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => { data += c; if (data.length > 4e6) { req.destroy(); finish(null); } });
+        res.on('end', () => {
+          const m = data.match(/\\?"client_revision\\?":\s*(\d+)/);
+          finish(m ? [2, 3000, Number(m[1])] : null);
+        });
+        res.on('error', () => finish(null));
+      });
+      req.on('timeout', () => { req.destroy(); finish(null); });
+      req.on('error', () => finish(null));
+    } catch (_) { finish(null); }
+  });
 }
 
 async function initWhatsApp(phoneForPairing) {
@@ -148,18 +191,18 @@ async function initWhatsApp(phoneForPairing) {
     const { state: authState, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
     state.linked = Boolean(authState.creds && authState.creds.registered);
 
-    let version = [2, 3000, 1023223821];
+    // Fix vinculación: fetchLatestWaWebVersion() de Baileys 6.7.8 usa /check-update, que hoy devuelve
+    // una versión antigua (2.2413.x) y WhatsApp rechaza vincular ("Couldn't link device").
+    // Se lee client_revision en vivo desde web.whatsapp.com/sw.js; nunca se usa el resultado de Baileys.
+    let version = WA_FALLBACK_VERSION;
+    let versionSource = 'respaldo';
     try {
-      if (typeof fetchLatestWaWebVersion === 'function') {
-        const res = await fetchLatestWaWebVersion({});
-        if (res && res.version) version = res.version;
-      } else if (typeof fetchLatestBaileysVersion === 'function') {
-        const res = await fetchLatestBaileysVersion();
-        if (res && res.version) version = res.version;
-      }
+      const live = await fetchWaWebVersionLive();
+      if (live) { version = live; versionSource = 'web.whatsapp.com/sw.js'; }
     } catch (e) {
       logEngine('Aviso versión WA Web: ' + e.message);
     }
+    logEngine('Versión WA Web usada: ' + version.join('.') + ' (' + versionSource + ')');
 
     const canonicalBrowser = (Browsers && typeof Browsers.ubuntu === 'function')
       ? Browsers.ubuntu('Chrome')
@@ -234,7 +277,7 @@ async function initWhatsApp(phoneForPairing) {
     });
 
     // Helper HTTP hacia el worker multimedia nativo de Kotlin (127.0.0.1:8788)
-    function callLocalMediaWorker(endpoint, payloadObj) {
+    function callLocalMediaWorker(endpoint, payloadObj, timeoutMs = 90000) {
       return new Promise((resolve, reject) => {
         const data = JSON.stringify(payloadObj);
         const req = http.request({
@@ -243,7 +286,7 @@ async function initWhatsApp(phoneForPairing) {
           path: endpoint,
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) },
-          timeout: 90000
+          timeout: timeoutMs
         }, (res) => {
           let raw = '';
           res.on('data', (c) => (raw += c));
@@ -424,8 +467,8 @@ async function initWhatsApp(phoneForPairing) {
 
           if (caption === '!ayuda' || caption === '!help') {
             const helpText = state.language === 'en'
-              ? '*WAudioSticker Bot*\n• *!s* / *!sticker* → Turn a photo, video or GIF into a sticker (documents are supported to avoid WhatsApp compression)\n• *!sp* / *!partes* → Split a long video into multiple 10s stickers\n• *!sa* → Static image + audio (audio, voice note or audio document)\n• *!mudo* → Convert a video to an animated sticker without audio\n• *!sc* → Circular sticker (photo, video or GIF)\n• *!ping* → Bot status\n\n⚠️ *Tip:* If a video sticker looks laggy or has low FPS, send the video as a *document* (not as a regular video) to avoid WhatsApp compression and preserve the original file quality.'
-              : '*WAudioSticker Bot*\n• *!s* / *!sticker* → Foto, video o GIF a sticker (también acepta documentos para evitar la compresión de WhatsApp)\n• *!sp* / *!partes* → Dividir un video largo en varios stickers de 10s\n• *!sa* → Imagen estática + audio (audio, nota de voz o archivo de audio como documento)\n• *!mudo* → Convertir un video en sticker animado sin audio\n• *!sc* → Sticker circular (foto, video o GIF)\n• *!ping* → Estado del bot\n\n⚠️ *Aviso:* Si un sticker de video se ve trabado o con pocos FPS, enviá el video como *documento* (no como video normal) para evitar la compresión de WhatsApp y conservar mejor la calidad del archivo original.';
+              ? '*WAudioSticker Bot*\n• *!s* / *!sticker* → Turn a photo, video or GIF into a sticker (documents are supported to avoid WhatsApp compression)\n• *!sp* / *!partes* → Split a long video into multiple 10s stickers\n• *!sa* → Static image + audio (audio, voice note or audio document)\n• *!mudo* → Convert a video to an animated sticker without audio\n• *!hd* / *!video* → Send a video as a *document* and get it back as a normal video, same quality and FPS (no re-encoding)\n• *!sc* → Circular sticker (photo, video or GIF)\n• *!ping* → Bot status\n\n⚠️ *Tip:* If a video sticker looks laggy or has low FPS, send the video as a *document* (not as a regular video) to avoid WhatsApp compression and preserve the original file quality.'
+              : '*WAudioSticker Bot*\n• *!s* / *!sticker* → Foto, video o GIF a sticker (también acepta documentos para evitar la compresión de WhatsApp)\n• *!sp* / *!partes* → Dividir un video largo en varios stickers de 10s\n• *!sa* → Imagen estática + audio (audio, nota de voz o archivo de audio como documento)\n• *!mudo* → Convertir un video en sticker animado sin audio\n• *!hd* / *!video* → Mandá un video como *documento* y te lo devuelvo como video normal, misma calidad y FPS (sin recodificar)\n• *!sc* → Sticker circular (foto, video o GIF)\n• *!ping* → Estado del bot\n\n⚠️ *Aviso:* Si un sticker de video se ve trabado o con pocos FPS, enviá el video como *documento* (no como video normal) para evitar la compresión de WhatsApp y conservar mejor la calidad del archivo original.';
             const r = await sock.sendMessage(remoteJid, { text: helpText }, { quoted: m });
             trackBotSent(r);
             continue;
@@ -436,7 +479,7 @@ async function initWhatsApp(phoneForPairing) {
             continue;
           }
 
-          const cmdList = ['!sp', '!partes', '!serie', '!s', '/s', '!sticker', '!sa', '!sc', '!mudo'];
+          const cmdList = ['!sp', '!partes', '!serie', '!s', '/s', '!sticker', '!sa', '!sc', '!mudo', '!hd', '!video'];
           const matchedCmd = cmdList.find((c) => caption === c || caption.startsWith(c + ' '));
           if (!matchedCmd) continue;
 
@@ -489,6 +532,80 @@ async function initWhatsApp(phoneForPairing) {
               text: 'Imagen recibida ✅ Ahora enviá un *audio, nota de voz o archivo de audio como documento* (máx. 10s) para unirlo al sticker.'
             }, { quoted: m });
             trackBotSent(r);
+            continue;
+          }
+
+          // Flujo !hd / !video: devuelve el video ORIGINAL como mensaje de video, sin recodificar.
+          if (matchedCmd === '!hd' || matchedCmd === '!video') {
+            const L = (es, en) => (state.language === 'en' ? en : es);
+            if (!selectedMediaMessage || selectedMediaInfo?.kind !== 'video') {
+              const r = await sock.sendMessage(remoteJid, {
+                text: L('Enviá o respondé a un *video* mandado como *documento* con !hd para recibirlo como video normal en calidad original.',
+                        'Send or reply to a *video* sent as a *document* with !hd to get it back as a normal video in original quality.')
+              }, { quoted: m });
+              trackBotSent(r);
+              continue;
+            }
+            const HD_MAX_BYTES = 1024 * 1024 * 1024; // 1 GiB
+            const docPart = selectedMediaMessage.message && selectedMediaMessage.message.documentMessage;
+            const declaredLen = docPart && docPart.fileLength
+              ? (typeof docPart.fileLength.toNumber === 'function' ? docPart.fileLength.toNumber() : Number(docPart.fileLength))
+              : 0;
+            if (declaredLen > HD_MAX_BYTES) {
+              const r = await sock.sendMessage(remoteJid, { text: L('El archivo supera 1 GB; no puedo procesarlo.', 'The file is over 1 GB; I cannot process it.') }, { quoted: m });
+              trackBotSent(r);
+              continue;
+            }
+            const { downloadMediaMessage } = await loadBaileys();
+            const tmpHdIn = path.join(APP_TMP, `bot_hd_in_${Date.now()}${botMediaExtension(selectedMediaInfo)}`);
+            let hdOut = null;
+            let hdThumb = null;
+            try {
+              const ack = await sock.sendMessage(remoteJid, {
+                text: docPart
+                  ? L('⏳ Preparando tu video en calidad original...', '⏳ Preparing your video in original quality...')
+                  : L('⏳ Preparando el video... ⚠️ Lo enviaste como video normal, así que WhatsApp ya lo comprimió. Para calidad original mandalo como *documento*.',
+                      '⏳ Preparing the video... ⚠️ You sent it as a regular video, so WhatsApp already compressed it. Send it as a *document* for original quality.')
+              }, { quoted: m });
+              trackBotSent(ack);
+
+              // Descarga en streaming a disco (no carga videos grandes en RAM)
+              const dlStream = await downloadMediaMessage(selectedMediaMessage, 'stream', {}, { reuploadRequest: sock.updateMediaMessage });
+              await streamPipeline(dlStream, fs.createWriteStream(tmpHdIn));
+              if (fs.statSync(tmpHdIn).size > HD_MAX_BYTES) throw new Error(L('archivo mayor a 1 GB', 'file is over 1 GB'));
+
+              const prep = await callLocalMediaWorker('/prepare-hd-video', { inputPath: tmpHdIn }, 30 * 60 * 1000);
+              if (prep.plan === 'unsupported') {
+                const r = await sock.sendMessage(remoteJid, {
+                  text: L(`Este video usa el códec ${prep.videoMime || 'desconocido'}, que WhatsApp no reproduce como video normal. No se puede enviar sin perder calidad, así que no lo convertí.`,
+                          `This video uses the ${prep.videoMime || 'unknown'} codec, which WhatsApp can't play as a normal video. It can't be sent without quality loss, so I didn't convert it.`)
+                }, { quoted: m });
+                trackBotSent(r);
+                continue;
+              }
+              hdOut = prep.outputPath;
+              hdThumb = prep.thumbPath || null;
+              logEngine(`[BOT] !hd plan=${prep.plan} ${prep.width}x${prep.height} ${Number(prep.durationSec || 0).toFixed(1)}s -> ${remoteJid}`);
+
+              const content = { video: { url: hdOut }, mimetype: 'video/mp4' };
+              if (Number(prep.width) > 0 && Number(prep.height) > 0) { content.width = Number(prep.width); content.height = Number(prep.height); }
+              if (Number(prep.durationSec) > 0) content.seconds = Math.round(Number(prep.durationSec));
+              if (hdThumb && fs.existsSync(hdThumb)) content.jpegThumbnail = fs.readFileSync(hdThumb);
+              const sent = await sock.sendMessage(remoteJid, content, { quoted: m });
+              trackBotSent(sent);
+              state.botHandledCount++;
+              logEngine(`[BOT] !hd video enviado a ${remoteJid} (${Math.round(fs.statSync(hdOut).size / 1024)} KiB)`);
+            } catch (hdErr) {
+              logEngine('[BOT] !hd error: ' + (hdErr && hdErr.message ? hdErr.message : String(hdErr)));
+              try {
+                const r = await sock.sendMessage(remoteJid, { text: L('No pude procesar el video: ', 'I could not process the video: ') + (hdErr && hdErr.message ? hdErr.message : 'error') }, { quoted: m });
+                trackBotSent(r);
+              } catch (_) {}
+            } finally {
+              for (const f of [tmpHdIn, hdOut, hdThumb]) {
+                try { if (f && fs.existsSync(f)) fs.unlinkSync(f); } catch (_) {}
+              }
+            }
             continue;
           }
 
