@@ -3,6 +3,8 @@ package com.stiksound.studio.engine
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
+import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.ReturnCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,6 +62,123 @@ object LocalBotMediaServer {
         running = false
         runCatching { serverSocket?.close() }
         serverSocket = null
+    }
+
+    /**
+     * !hd: prepara un video recibido como documento para reenviarlo como mensaje de video MP4
+     * SIN perder calidad. Nunca recodifica el video:
+     * - MP4/M4V con H.264/HEVC + AAC (o sin audio) -> se devuelve el mismo archivo, byte por byte.
+     * - Otro contenedor (MKV/MOV/...) con H.264/HEVC -> remux con -c copy (y audio a AAC solo si no es AAC).
+     * - Cualquier otro códec de video -> plan "unsupported" (no se puede enviar sin pérdida).
+     */
+    private fun prepareHdVideo(inFile: File): JSONObject {
+        if (!inFile.exists()) error("Video temporal no encontrado")
+        StickerProcessTracker.start("Bot · Video HD", "Analizando", 0.05f, isBot = true)
+
+        var vMime = ""
+        var aMime = ""
+        runCatching {
+            val ex = android.media.MediaExtractor()
+            try {
+                ex.setDataSource(inFile.absolutePath)
+                for (i in 0 until ex.trackCount) {
+                    val mime = ex.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME).orEmpty()
+                    if (vMime.isEmpty() && mime.startsWith("video/")) vMime = mime
+                    else if (aMime.isEmpty() && mime.startsWith("audio/")) aMime = mime
+                }
+            } finally {
+                ex.release()
+            }
+        }
+        if (vMime.isEmpty()) error("No se pudo leer el video (formato no soportado)")
+
+        val isH264 = vMime == "video/avc"
+        val isHevc = vMime == "video/hevc"
+        if (!isH264 && !isHevc) {
+            StickerProcessTracker.complete("Bot · Video HD", "Códec no compatible: $vMime", isBot = true)
+            return JSONObject().put("ok", true).put("plan", "unsupported").put("videoMime", vMime)
+        }
+
+        var width = 0
+        var height = 0
+        var durationMs = 0L
+        var thumbFile: File? = null
+        runCatching {
+            val mmr = android.media.MediaMetadataRetriever()
+            try {
+                mmr.setDataSource(inFile.absolutePath)
+                width = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                height = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                val rotation = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                durationMs = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                if (rotation == 90 || rotation == 270) { val t = width; width = height; height = t }
+                runCatching {
+                    val frame = mmr.getFrameAtTime(
+                        minOf(1_000_000L, durationMs * 500L),
+                        android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                    )
+                    if (frame != null) {
+                        val tw = 320
+                        val th = (frame.height * tw / frame.width.coerceAtLeast(1)).coerceAtLeast(1)
+                        val small = android.graphics.Bitmap.createScaledBitmap(frame, tw, th, true)
+                        val tf = File(inFile.parentFile, "bot_hd_thumb_${System.currentTimeMillis()}.jpg")
+                        tf.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, it) }
+                        if (small !== frame) small.recycle()
+                        frame.recycle()
+                        thumbFile = tf
+                    }
+                }
+            } finally {
+                runCatching { mmr.release() }
+            }
+        }
+        val durationSec = durationMs / 1000.0
+        val audioIsAac = aMime.isEmpty() || aMime == "audio/mp4a-latm"
+
+        // Contenedor MP4 real: caja "ftyp" con marca distinta de QuickTime ("qt  ").
+        val isMp4Container = runCatching {
+            val head = ByteArray(12)
+            val n = inFile.inputStream().use { it.read(head) }
+            n == 12 && String(head, 4, 4, Charsets.US_ASCII) == "ftyp" &&
+                String(head, 8, 4, Charsets.US_ASCII) != "qt  "
+        }.getOrDefault(false)
+
+        fun result(out: File, plan: String): JSONObject {
+            AppLogger.log("BOT_HD", "plan=$plan; v=$vMime; a=${aMime.ifEmpty { "-" }}; ${width}x$height; ${"%.1f".format(durationSec)}s; out=${out.length() / 1024}KiB")
+            StickerProcessTracker.complete("Bot · Video HD enviado", "${out.length() / (1024 * 1024)} MiB", isBot = true)
+            return JSONObject()
+                .put("ok", true)
+                .put("plan", plan)
+                .put("outputPath", out.absolutePath)
+                .put("thumbPath", thumbFile?.absolutePath ?: "")
+                .put("width", width)
+                .put("height", height)
+                .put("durationSec", durationSec)
+        }
+
+        // Ya es MP4 H.264/HEVC + AAC: se envía el mismo archivo sin tocar ni un byte.
+        if (isMp4Container && audioIsAac) {
+            return result(inFile, "passthrough")
+        }
+
+        // Remux sin recodificar el video (mismos fotogramas, mismos FPS, misma resolución).
+        val out = File(inFile.parentFile, "bot_hd_out_${System.currentTimeMillis()}.mp4")
+        val args = mutableListOf("-y", "-i", inFile.absolutePath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-c:v", "copy")
+        if (isHevc) args += listOf("-tag:v", "hvc1")
+        if (aMime.isNotEmpty()) {
+            args += if (audioIsAac) listOf("-c:a", "copy") else listOf("-c:a", "aac", "-b:a", "256k")
+        }
+        args += listOf("-movflags", "+faststart", out.absolutePath)
+        val plan = if (audioIsAac) "remux" else "remux+aac"
+
+        StickerProcessTracker.update("Bot · Video HD", plan, 0.30f, isBot = true)
+        val session = FFmpegKit.executeWithArguments(args.toTypedArray())
+        if (!ReturnCode.isSuccess(session.returnCode) || !out.exists() || out.length() < 1024L) {
+            runCatching { if (out.exists()) out.delete() }
+            AppLogger.log("BOT_HD", "FFmpeg falló (plan=$plan, rc=${session.returnCode}): ${session.output.orEmpty().takeLast(400)}")
+            error("FFmpeg no pudo preparar el video (plan=$plan)")
+        }
+        return result(out, plan)
     }
 
     private suspend fun handleClient(context: Context, socket: Socket) {
@@ -230,6 +349,11 @@ object LocalBotMediaServer {
                         }.getOrDefault(10f).coerceIn(0.5f, 10f)
                         val opus = FFmpegMediaConverter.convertAudioToWhatsAppOpus(context, audFile, audioDurationSec)
                         JSONObject().put("ok", true).put("webpPath", outWebp.absolutePath).put("audioPath", opus.absolutePath).put("durationSec", audioDurationSec.toDouble())
+                    }
+                    "/prepare-hd-video" -> {
+                        // Un remux grande puede superar los 120 s del WakeLock por defecto.
+                        runCatching { wakeLock?.acquire(30 * 60_000L) }
+                        prepareHdVideo(File(bodyJson.optString("inputPath")))
                     }
                     else -> JSONObject().put("ok", false).put("error", "Ruta desconocida")
                 }
