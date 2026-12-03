@@ -99,6 +99,20 @@ async function loadBaileys() {
     const factory = [ns.makeWASocket, cjs.makeWASocket, cjs.default, ns.default].find((f) => typeof f === 'function');
     if (!factory) throw new Error('No se encontró makeWASocket en @whiskeysockets/baileys');
     _baileysMod = Object.assign({}, cjs, ns, { default: factory, makeWASocket: factory });
+    // Fix vinculación por código: Baileys 6.7.8 envía companion_platform_id = "49" (código ASCII de "1").
+    // WhatsApp ahora ignora ese companion_hello y el teléfono muestra "Couldn't link device".
+    // Se envía el número real del tipo de plataforma (Chrome = "1"), como hace whatsmeow.
+    try {
+      const gen = require('@whiskeysockets/baileys/lib/Utils/generics');
+      const { proto: waProto } = require('@whiskeysockets/baileys/WAProto');
+      gen.getPlatformId = (browser) => {
+        const t = waProto.DeviceProps.PlatformType[String(browser || '').toUpperCase()];
+        return t ? String(t) : '1';
+      };
+      logEngine('Parche getPlatformId aplicado (Chrome=' + gen.getPlatformId('Chrome') + ')');
+    } catch (e) {
+      logEngine('Aviso: no se pudo aplicar parche getPlatformId: ' + e.message);
+    }
   }
   return _baileysMod;
 }
