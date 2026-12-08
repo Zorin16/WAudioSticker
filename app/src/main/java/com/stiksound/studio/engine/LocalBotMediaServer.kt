@@ -72,7 +72,7 @@ object LocalBotMediaServer {
      * - Other containers (MKV/MOV/...) with H.264/HEVC -> stream-copy remux (audio to AAC only if not AAC).
      * - Any other video codec -> "unsupported" plan (cannot be sent losslessly).
      */
-    private fun prepareHdVideo(inFile: File): JSONObject {
+    private fun prepareHdVideo(inFile: File, downscale1080: Boolean = false): JSONObject {
         if (!inFile.exists()) error("Temporary video not found")
         StickerProcessTracker.start("Bot · HD Video", "Analyzing", 0.05f, isBot = true)
 
@@ -80,6 +80,7 @@ object LocalBotMediaServer {
         var aMime = ""
         var vProfile = -1
         var vTransfer = -1
+        var vFps = 0
         runCatching {
             val ex = android.media.MediaExtractor()
             try {
@@ -91,6 +92,7 @@ object LocalBotMediaServer {
                         vMime = mime
                         vProfile = runCatching { format.getInteger(android.media.MediaFormat.KEY_PROFILE) }.getOrDefault(-1)
                         vTransfer = runCatching { format.getInteger(android.media.MediaFormat.KEY_COLOR_TRANSFER) }.getOrDefault(-1)
+                        vFps = runCatching { format.getInteger(android.media.MediaFormat.KEY_FRAME_RATE) }.getOrDefault(0)
                     } else if (aMime.isEmpty() && mime.startsWith("audio/")) aMime = mime
                 }
             } finally {
@@ -107,7 +109,7 @@ object LocalBotMediaServer {
         val isDvProfile8 = isDolbyVision &&
             vProfile == android.media.MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt
         val isHevc = vMime == "video/hevc" || isDvProfile8
-        if (!isH264 && !isHevc) {
+        if (!isH264 && !isHevc && !(downscale1080 && !isDolbyVision)) {
             StickerProcessTracker.complete("Bot · HD Video", "Unsupported codec: $vMime", isBot = true)
             return JSONObject().put("ok", true).put("plan", "unsupported")
                 .put("videoMime", vMime).put("videoProfile", vProfile).put("videoTransfer", vTransfer)
@@ -168,6 +170,40 @@ object LocalBotMediaServer {
                 .put("width", width)
                 .put("height", height)
                 .put("durationSec", durationSec)
+        }
+
+        // !hd1080: shrink 2K/4K (or >60fps) video to max 1080p60 so WhatsApp plays it as HD
+        // and the file uploads much faster. HDR/Dolby Vision Profile 8 stays HEVC 10-bit with
+        // its color metadata; SDR becomes H.264. Already-1080p60 video falls through to lossless.
+        val boxW = if (width >= height) 1920 else 1080
+        val boxH = if (width >= height) 1080 else 1920
+        if (downscale1080 && width > 0 && height > 0 && (width > boxW || height > boxH || vFps > 60)) {
+            val out = File(inFile.parentFile, "bot_hd1080_out_${System.currentTimeMillis()}.mp4")
+            val isHdr = isDolbyVision || vTransfer == 6 || vTransfer == 7
+            val vf = "scale=w='if(gt(iw,ih),min(1920,iw),min(1080,iw))':h=-2,fps=60"
+            val args = mutableListOf("-y", "-i", inFile.absolutePath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-vf", vf)
+            if (isHdr) {
+                args += listOf("-c:v", "libx265", "-crf", "20", "-preset", "medium", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1",
+                    "-color_primaries", "bt2020", "-colorspace", "bt2020nc",
+                    "-color_trc", if (vTransfer == 6) "smpte2084" else "arib-std-b67")
+            } else {
+                args += listOf("-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-profile:v", "high")
+            }
+            if (aMime.isNotEmpty()) {
+                args += if (audioIsAac) listOf("-c:a", "copy") else listOf("-c:a", "aac", "-b:a", "192k")
+            }
+            args += listOf("-movflags", "+faststart", out.absolutePath)
+            StickerProcessTracker.update("Bot · HD Video", "downscale-1080p60", 0.30f, isBot = true)
+            val session = FFmpegKit.executeWithArguments(args.toTypedArray())
+            if (!ReturnCode.isSuccess(session.returnCode) || !out.exists() || out.length() < 1024L) {
+                runCatching { if (out.exists()) out.delete() }
+                AppLogger.log("BOT_HD", "FFmpeg failed (plan=downscale-1080p60, rc=${session.returnCode}): ${session.output.orEmpty().takeLast(400)}")
+                error("FFmpeg could not downscale the video to 1080p")
+            }
+            val scaleFactor = minOf(boxW.toDouble() / width, boxH.toDouble() / height, 1.0)
+            width = (width * scaleFactor).toInt() / 2 * 2
+            height = (height * scaleFactor).toInt() / 2 * 2
+            return result(out, "downscale-1080p60")
         }
 
         // Already MP4 H.264/HEVC + AAC: send the same file without touching a byte.
@@ -374,7 +410,7 @@ object LocalBotMediaServer {
                     "/prepare-hd-video" -> {
                         // Un remux grande puede superar los 120 s del WakeLock por defecto.
                         runCatching { wakeLock?.acquire(30 * 60_000L) }
-                        prepareHdVideo(File(bodyJson.optString("inputPath")))
+                        prepareHdVideo(File(bodyJson.optString("inputPath")), bodyJson.optBoolean("downscale1080", false))
                     }
                     else -> JSONObject().put("ok", false).put("error", "Ruta desconocida")
                 }
