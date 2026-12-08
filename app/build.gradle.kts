@@ -13,8 +13,8 @@ android {
         applicationId = "com.stiksound.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 73
-        versionName = "17.0.1"
+        versionCode = 72
+        versionName = "17.0.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -92,5 +92,5 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
+    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9")
 }
