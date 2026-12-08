@@ -104,6 +104,10 @@ echo "==> [3/3] Empaquetando motor Node.js (Baileys + módulo opcional coelho_so
 STAGE="$WORK_TMP/node_stage"
 mkdir -p "$STAGE"
 cp "$NODE_SRC/main.js" "$NODE_SRC/package.json" "$STAGE/"
+if [ -f "$NODE_SRC/coelho_sound_sticker.mjs" ]; then
+  cp "$NODE_SRC/coelho_sound_sticker.mjs" "$STAGE/"
+  echo "    Using bundled coelho_sound_sticker.mjs from node_engine/."
+fi
 if [ -f "$NODE_SRC/package-lock.json" ]; then
   cp "$NODE_SRC/package-lock.json" "$STAGE/"
   echo "    Usando npm ci con node_engine/package-lock.json..."
@@ -114,8 +118,11 @@ else
   (cd "$STAGE" && npm install --omit=dev --no-audit --no-fund --ignore-scripts)
 fi
 
-# Módulo opcional coelho_sound_sticker.mjs (main.js incluye fallback nativo completo wire_v3_1_sound)
-if git clone --depth 1 --branch "$COELHO_REF" "$COELHO_REPO_URL" "$WORK_TMP/coelho_som"; then
+# Optional coelho_sound_sticker.mjs module (main.js includes a full native wire_v3_1_sound fallback).
+# Prefer the bundled fixed module; only fetch/build upstream when it is missing.
+if [ -f "$STAGE/coelho_sound_sticker.mjs" ]; then
+  echo "    Bundled coelho_sound_sticker.mjs ready."
+elif git clone --depth 1 --branch "$COELHO_REF" "$COELHO_REPO_URL" "$WORK_TMP/coelho_som"; then
   if [ -f "$WORK_TMP/coelho_som/src/sound-sticker.ts" ]; then
     if npx --yes "esbuild@${ESBUILD_VERSION}" "$WORK_TMP/coelho_som/src/sound-sticker.ts" \
       --bundle --platform=node --format=esm --external:@whiskeysockets/baileys \
