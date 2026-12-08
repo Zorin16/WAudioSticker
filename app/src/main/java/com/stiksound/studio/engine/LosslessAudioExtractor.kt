@@ -53,7 +53,7 @@ object LosslessAudioExtractor {
         }
         if (audioTrack == -1 || audioFormat == null) {
             extractor.release()
-            throw IllegalStateException("Este video no tiene pista de audio.")
+            throw IllegalStateException("This video has no audio track.")
         }
 
         extractor.selectTrack(audioTrack)

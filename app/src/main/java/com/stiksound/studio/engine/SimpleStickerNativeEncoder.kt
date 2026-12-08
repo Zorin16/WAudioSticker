@@ -18,7 +18,7 @@ import java.security.MessageDigest
 import kotlin.math.roundToInt
 
 /**
- * Motor v2: Porteo íntegro y sin recortes del motor de racconrad/Simple-Sticker:
+ * Engine v2: Porteo íntegro y sin recortes del motor de racconrad/Simple-Sticker:
  * - StickerRules exactos (512px, 500 KiB estricto, 10s máx, 500ms mín, 950 KB máx Ogg)
  * - AnimatedWebpEncoder: decodificación secuencial por hardware MediaMetadataRetriever.getFramesAtIndex
  *   (DECODE_BATCH = 24), caché RGBA en memoria y escalera EXACTA de Simple-Sticker sin modificaciones:
@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
  *     AUTO    (sin audio): 15 FPS q=75 -> 12 FPS q=58 -> 10 FPS q=44 -> 8 FPS q=30 -> 6 FPS q=20
  * - SoundStickerMaker: OpusEncoder por MediaCodec + OggOpus + sound-sha256 en EXIF
  * - Respeta exactamente los límites y mensajes originales de Simple-Sticker
- *   ("El sticker pesa demasiado. Acorta el clip.", "El clip no tiene audio.", etc.).
+ *   ("The sticker is too large. Shorten the clip.", "The clip has no audio.", etc.).
  */
 object SimpleStickerNativeEncoder {
     private const val STICKER_SIZE_PX = 512
@@ -43,7 +43,7 @@ object SimpleStickerNativeEncoder {
         System.loadLibrary("webp_anim_jni")
         true
     }.getOrElse { err ->
-        AppLogger.log("MOTOR_V2", "JNI webp_anim_jni no disponible: ${err.message}")
+        AppLogger.log("MOTOR_V2", "JNI webp_anim_jni not available: ${err.message}")
         false
     }
 
@@ -144,9 +144,9 @@ object SimpleStickerNativeEncoder {
     ): File = withContext(Dispatchers.Default) {
         val startMs = (startSec.coerceAtLeast(0f) * 1000f).toLong()
         val durMs = (durationSec.coerceIn(0.5f, 10f) * 1000f).toLong().coerceAtMost(ANIMATED_MAX_DURATION_MS)
-        StickerProcessTracker.update("Codificando el audio...", "${"%.1f".format(durMs / 1000f)} s", 0.06f, isBot = isBotJob)
+        StickerProcessTracker.update("Encoding audio...", "${"%.1f".format(durMs / 1000f)} s", 0.06f, isBot = isBotJob)
         val pcm = SimpleStickerOpusEncoder.decodePcm(context, mediaUri, startMs, durMs)
-        check(pcm.size >= SimpleStickerOpusEncoder.RATE / 4) { "El audio del clip es demasiado corto." }
+        check(pcm.size >= SimpleStickerOpusEncoder.RATE / 4) { "The clip audio is too short." }
         val seconds = pcm.size.toDouble() / SimpleStickerOpusEncoder.RATE
         val bitrate = (MAX_OGG_BYTES * 8 * 0.9 / seconds).toInt().coerceIn(12_000, 32_000)
         val ogg = SimpleStickerOpusEncoder.encodeOggOpus(pcm, bitrate)
@@ -177,7 +177,7 @@ object SimpleStickerNativeEncoder {
         audioOggForSha256: File? = null
     ): File = withContext(Dispatchers.Default) {
         if (!jniLoaded) {
-            throw IllegalStateException("Motor v2 (libwebp JNI) no disponible en este dispositivo.")
+            throw IllegalStateException("Engine v2 (libwebp JNI) not available on this device.")
         }
         val startedAt = System.currentTimeMillis()
         val outDir = File(context.filesDir, "stickers").apply { mkdirs() }
@@ -186,15 +186,15 @@ object SimpleStickerNativeEncoder {
         val workDir = File(context.cacheDir, "motor_v2_${System.currentTimeMillis()}").apply { mkdirs() }
         if (!isBotJob) StickerCancelController.registerTempDir(workDir)
 
-        StickerProcessTracker.start("Leyendo el clip...", "Motor v2 · Simple-Sticker", 0.02f, isBot = isBotJob)
-        AppLogger.log("MOTOR_V2", "Inicio Simple-Sticker: start=${"%.2f".format(startSec)}s, end=${"%.2f".format(endSec)}s, audioPreset=$withAudioPreset, bot=$isBotJob")
+        StickerProcessTracker.start("Reading clip...", "Engine v2 · Simple-Sticker", 0.02f, isBot = isBotJob)
+        AppLogger.log("MOTOR_V2", "Simple-Sticker start: start=${"%.2f".format(startSec)}s, end=${"%.2f".format(endSec)}s, audioPreset=$withAudioPreset, bot=$isBotJob")
 
         val retriever = MediaMetadataRetriever()
         try {
             val directFile = if (mediaUri.scheme == "file") mediaUri.path?.let { File(it) }?.takeIf { it.exists() } else null
             val localFile = directFile ?: File(workDir, if (isGif) "input.gif" else "input.mp4").also { dst ->
                 context.contentResolver.openInputStream(mediaUri)?.use { inp -> dst.outputStream().use { out -> inp.copyTo(out) } }
-                    ?: throw IllegalStateException("No se pudo leer el clip.")
+                    ?: throw IllegalStateException("Could not read the clip.")
             }
 
             retriever.setDataSource(localFile.absolutePath)
@@ -239,12 +239,12 @@ object SimpleStickerNativeEncoder {
                 extracted[index] = true
             }
 
-            StickerProcessTracker.update("Preparando la imagen...", "Leyendo fotogramas", 0.10f, isBot = isBotJob)
+            StickerProcessTracker.update("Preparing image...", "Reading frames", 0.10f, isBot = isBotJob)
             val seqRaw = arrayOfNulls<Bitmap>(baseCount)
             decodeSequentially(retriever, safeStart, baseDelayMs, baseCount) { index, bitmap, done ->
                 seqRaw[index] = bitmap.copy(Bitmap.Config.ARGB_8888, false)
                 val frac = 0.10f + 0.45f * (done.toFloat() / baseCount.toFloat())
-                StickerProcessTracker.update("Leyendo fotogramas", "$done/$baseCount", frac, isBot = isBotJob)
+                StickerProcessTracker.update("Reading frames", "$done/$baseCount", frac, isBot = isBotJob)
             }
             for (i in 0 until baseCount) {
                 val bmp = seqRaw[i]
@@ -279,8 +279,8 @@ object SimpleStickerNativeEncoder {
                 val inputs = ArrayList<EncodedFrameInput>(frameCount)
                 val frac = READ_SHARE + (1f - READ_SHARE) * attemptIndex.toFloat() / schedule.size.toFloat()
                 StickerProcessTracker.update(
-                    "Codificando imagen (intento ${attemptIndex + 1} de ${schedule.size})",
-                    "${attempt.fps} FPS · calidad ${attempt.quality}",
+                    "Codificando imagen (attempt ${attemptIndex + 1} de ${schedule.size})",
+                    "${attempt.fps} FPS · quality ${attempt.quality}",
                     frac.coerceAtMost(0.92f),
                     isBot = isBotJob
                 )
@@ -305,7 +305,7 @@ object SimpleStickerNativeEncoder {
                 val encoded = nativeEncodeRgbaFrames(STICKER_SIZE_PX, STICKER_SIZE_PX, payloads, durations, attempt.quality)
                     ?: throw IllegalStateException("Native libwebp animated encoding failed")
 
-                AppLogger.log("MOTOR_V2", "Intento ${attemptIndex + 1}/${schedule.size}: ${encoded.size / 1024} KiB (${attempt.fps}fps, q=${attempt.quality}) en ${System.currentTimeMillis() - encStart}ms")
+                AppLogger.log("MOTOR_V2", "Attempt ${attemptIndex + 1}/${schedule.size}: ${encoded.size / 1024} KiB (${attempt.fps}fps, q=${attempt.quality}) in ${System.currentTimeMillis() - encStart}ms")
                 if (encoded.size < smallestBytes) smallestBytes = encoded.size
                 if (encoded.size <= ANIMATED_MAX_BYTES) {
                     finalWebp = encoded
@@ -316,7 +316,7 @@ object SimpleStickerNativeEncoder {
             }
 
             // Limitación EXACTA sin modificar de Simple-Sticker:
-            val webpBytes = finalWebp ?: error("El sticker pesa demasiado. Acorta el clip.")
+            val webpBytes = finalWebp ?: error("The sticker is too large. Shorten the clip.")
 
             // EXIF exacto estilo Simple-Sticker (con sound-sha256 cuando hay audio)
             val meta = JSONObject()
@@ -336,18 +336,18 @@ object SimpleStickerNativeEncoder {
             }.getOrDefault(webpBytes)
 
             if (tagged.size > ANIMATED_MAX_BYTES) {
-                error("El sticker pesa demasiado. Acorta el clip.")
+                error("The sticker is too large. Shorten the clip.")
             }
 
             outFile.writeBytes(tagged)
             val elapsed = (System.currentTimeMillis() - startedAt) / 1000.0
             AppLogger.log("MOTOR_V2", "OK Simple-Sticker: ${outFile.length() / 1024} KiB (${usedFps}fps, q=$usedQuality) en ${"%.2f".format(elapsed)}s")
-            StickerProcessTracker.complete("Sticker listo", "${outFile.length() / 1024} KiB · ${usedFps} FPS · Simple-Sticker", isBot = isBotJob)
+            StickerProcessTracker.complete("Sticker ready", "${outFile.length() / 1024} KiB · ${usedFps} FPS · Simple-Sticker", isBot = isBotJob)
             outFile
         } catch (err: Throwable) {
-            val msg = err.message ?: "Error en Motor v2"
+            val msg = err.message ?: "Error en Engine v2"
             AppLogger.log("MOTOR_V2_ERR", msg)
-            StickerProcessTracker.fail("Motor v2", msg, isBot = isBotJob)
+            StickerProcessTracker.fail("Engine v2", msg, isBot = isBotJob)
             throw err
         } finally {
             runCatching { retriever.release() }
