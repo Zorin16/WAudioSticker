@@ -63,7 +63,6 @@ import com.stiksound.studio.ui.theme.ThemePreferencesRepository
 import com.stiksound.studio.ui.theme.ThemeSettings
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import com.stiksound.studio.ui.theme.tr
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -201,12 +200,6 @@ fun StikSoundApp() {
     }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
-    LaunchedEffect(themeSettings.language, engineStatus.running) {
-        if (engineStatus.running) {
-            runCatching { waClient.setBotLanguage(themeSettings.language.code) }
-        }
-    }
-
     LaunchedEffect(Unit) {
         val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -260,7 +253,7 @@ fun StikSoundApp() {
                         isVideoMode = false
                     }
                 } else {
-                    toast("Error al abrir archivo")
+                    toast("Could not open file")
                 }
             }
         }
@@ -321,8 +314,8 @@ fun StikSoundApp() {
             scope.launch {
                 runCatching {
                     val count = stickerRepo.exportPackStks(fld, uri)
-                    toast("Pack .stks exportado ($count stickers)")
-                }.onFailure { toast("Error exportando .stks: ${it.message}") }
+                    toast("Pack .stks exported ($count stickers)")
+                }.onFailure { toast("Error exporting .stks: ${it.message}") }
             }
         }
         pendingExportFolder = null
@@ -335,7 +328,7 @@ fun StikSoundApp() {
                     val (fld, count) = stickerRepo.importPackStks(uri)
                     folders = stickerRepo.loadFolders()
                     libraryItems = stickerRepo.loadAll()
-                    toast("Pack '${fld.name}' importado ($count)")
+                    toast("Pack '${fld.name}' imported ($count)")
                 }.onFailure { toast("Error .stks: ${it.message}") }
             }
         }
@@ -351,8 +344,8 @@ fun StikSoundApp() {
                     // Validar que sea una fuente válida antes de aplicarla
                     android.graphics.Typeface.createFromFile(out)
                     editConfig = editConfig.copy(customFontPath = out.absolutePath)
-                    toast("Fuente cargada OK")
-                }.onFailure { toast("Archivo no es una fuente .ttf/.otf válida") }
+                    toast("Font loaded OK")
+                }.onFailure { toast("File is not a valid .ttf/.otf font") }
             }
         }
     }
@@ -389,18 +382,18 @@ fun StikSoundApp() {
                 (context as? ComponentActivity)?.finish()
             } else {
                 lastBackPressMs = now
-                toast(if (themeSettings.language == com.stiksound.studio.ui.theme.AppLanguage.EN) "Press back again to exit" else "Pulsá atrás de nuevo para salir")
+                toast("Press back again to exit")
             }
         }
     }
 
     StikSoundTheme(settings = themeSettings) {
         val navItems = listOf(
-            Triple(tr("Editor", "Editor"), Icons.Rounded.Brush, 0),
-            Triple(tr("Audio", "Audio"), Icons.Rounded.GraphicEq, 1),
-            Triple(tr("Biblioteca", "Library"), Icons.Rounded.GridView, 2),
+            Triple("Editor", Icons.Rounded.Brush, 0),
+            Triple("Audio", Icons.Rounded.GraphicEq, 1),
+            Triple("Library", Icons.Rounded.GridView, 2),
             Triple("WhatsApp", Icons.Rounded.Chat, 3),
-            Triple(tr("Ajustes", "Settings"), Icons.Rounded.Tune, 4)
+            Triple("Settings", Icons.Rounded.Tune, 4)
         )
 
         var entered by remember { mutableStateOf(false) }
@@ -480,7 +473,7 @@ fun StikSoundApp() {
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         ) {
                             val isError = data.visuals.message.contains("Error", ignoreCase = true) ||
-                                data.visuals.message.contains("falló", ignoreCase = true)
+                                data.visuals.message.contains("failed", ignoreCase = true)
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
                                 color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -555,7 +548,7 @@ fun StikSoundApp() {
                                 Text(
                                     text = when {
                                         engineStatus.connected -> "Online"
-                                        engineStatus.running -> tr("Conectando", "Connecting")
+                                        engineStatus.running -> "Connecting"
                                         else -> "Offline"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
@@ -699,7 +692,7 @@ fun StikSoundApp() {
                                         videoStartSec = 0f
                                         val durSec = ((loaded?.durationMs ?: 3000L) / 1000f).coerceIn(0.5f, 10f)
                                         videoClipDurationSec = durSec
-                                        toast("GIF cargado como video fluido")
+                                        toast("GIF loaded as smooth video")
                                     }.onFailure { toast("Error GIF: ${it.message}") }
                                 }
                             },
@@ -709,7 +702,7 @@ fun StikSoundApp() {
                             onDismissProcess = { StickerProcessTracker.dismiss() },
                             onCancelProcess = {
                                 StickerCancelController.cancelCurrent()
-                                toast("Procesamiento cancelado")
+                                toast("Processing cancelled")
                             },
                             canUndo = historyVersion >= 0 && editorHistory.canUndo,
                             canRedo = historyVersion >= 0 && editorHistory.canRedo,
@@ -736,7 +729,7 @@ fun StikSoundApp() {
                                                 val s1 = (s0 + 10f).coerceAtMost(totalVidSec)
                                                 val segDur = (s1 - s0).coerceIn(0.5f, 10f)
                                                 if (s1 - s0 < 0.5f) break
-                                                toast("Guardando parte ${p + 1}/$totalParts...")
+                                                toast("Saving part ${p + 1}/$totalParts...")
                                                 val (webp, partOpus) = coroutineScope {
                                                     val wDef = async {
                                                         FFmpegMediaConverter.convertVideoOrGifToAnimatedWebP(
@@ -778,7 +771,7 @@ fun StikSoundApp() {
                                                     )
                                                 )
                                             }
-                                            toast("Serie guardada ($totalParts stickers)")
+                                            toast("Series saved ($totalParts stickers)")
                                             return@runCatching
                                         }
                                         val opusAudio = prepareAudioForCurrentSticker(media)
@@ -789,7 +782,7 @@ fun StikSoundApp() {
                                             dst
                                         }
                                         if (editConfig.grid2x2) {
-                                            toast("Generando Grid (${editConfig.gridLayout.cols * editConfig.gridLayout.rows} stickers)...")
+                                            toast("Generating grid (${editConfig.gridLayout.cols * editConfig.gridLayout.rows} stickers)...")
                                             val files = if (isAnim) {
                                                 FFmpegMediaConverter.convertVideoOrGifToGrid2x2WebP(
                                                     context, media.uri, media.kind == MediaKind.GIF,
@@ -824,9 +817,9 @@ fun StikSoundApp() {
                                                     )
                                                 )
                                             }
-                                            toast("Grid guardado (${files.size} stickers)")
+                                            toast("Grid saved (${files.size} stickers)")
                                         } else {
-                                            toast("Procesando...")
+                                            toast("Processing...")
                                             val webp = if (isAnim) {
                                                 FFmpegMediaConverter.convertVideoOrGifToAnimatedWebP(
                                                     context, media.uri, media.kind == MediaKind.GIF,
@@ -844,7 +837,7 @@ fun StikSoundApp() {
                                             libraryItems = stickerRepo.add(
                                                 StickerItem(
                                                     id = "st_${System.currentTimeMillis()}",
-                                                    title = media.kind.labelEs,
+                                                    title = media.kind.label,
                                                     imagePath = webp.absolutePath,
                                                     audioPath = persistedAudio?.absolutePath,
                                                     type = when {
@@ -855,7 +848,7 @@ fun StikSoundApp() {
                                                     durationSec = soundDurationSec
                                                 )
                                             )
-                                            toast("Guardado en Biblioteca")
+                                            toast("Saved to Library")
                                         }
                                     }.onFailure {
                                         if (it is kotlinx.coroutines.CancellationException) throw it
@@ -871,13 +864,13 @@ fun StikSoundApp() {
                             onSendDirect = {
                                 val media = loadedMedia ?: return@EditorScreen
                                 if (!engineStatus.running) {
-                                    toast("Iniciá el servidor en WhatsApp")
+                                    toast("Start the server in WhatsApp")
                                     selectedTab = 3
                                     return@EditorScreen
                                 }
                                 val destination = if (themeSettings.sendToSelfChat) "SELF" else targetJid
                                 if (destination.isBlank()) {
-                                    toast("Configurá un destino en WhatsApp")
+                                    toast("Set a destination in WhatsApp")
                                     selectedTab = 3
                                     return@EditorScreen
                                 }
@@ -898,7 +891,7 @@ fun StikSoundApp() {
                                                 val s1 = (s0 + 10f).coerceAtMost(totalVidSec)
                                                 val segDur = (s1 - s0).coerceIn(0.5f, 10f)
                                                 if (s1 - s0 < 0.5f) break
-                                                toast("Enviando parte ${p + 1}/$totalParts...")
+                                                toast("Sending part ${p + 1}/$totalParts...")
                                                 val (webp, partOpus) = coroutineScope {
                                                     val wDef = async {
                                                         FFmpegMediaConverter.convertVideoOrGifToAnimatedWebP(
@@ -929,12 +922,12 @@ fun StikSoundApp() {
                                                 runCatching { partOpus?.delete() }
                                                 if (p < totalParts - 1) delay(550)
                                             }
-                                            toast("Serie enviada ($totalParts/$totalParts)")
+                                            toast("Series sent ($totalParts/$totalParts)")
                                             return@runCatching
                                         }
                                         if (editConfig.grid2x2) {
                                             val opusAudio = prepareAudioForCurrentSticker(media)
-                                            toast("Dividiendo Grid (${editConfig.gridLayout.cols * editConfig.gridLayout.rows} stickers)...")
+                                            toast("Splitting grid (${editConfig.gridLayout.cols * editConfig.gridLayout.rows} stickers)...")
                                             val files = if (isAnim) {
                                                 FFmpegMediaConverter.convertVideoOrGifToGrid2x2WebP(
                                                     context, media.uri, media.kind == MediaKind.GIF,
@@ -952,14 +945,14 @@ fun StikSoundApp() {
                                                 }
                                             }
                                             files.forEachIndexed { idx, f ->
-                                                toast("Enviando Grid ${idx + 1}/${files.size}...")
+                                                toast("Sending grid ${idx + 1}/${files.size}...")
                                                 val aud = when (editConfig.gridAudioMode) { GridAudioMode.FIRST_ONLY -> if (idx == 0) opusAudio else null; GridAudioMode.ALL_TILES -> opusAudio; GridAudioMode.MUTE -> null }
                                                 waClient.sendSoundSticker(destination, f, aud, isAnim, soundDurationSec)
                                                 if (idx < files.lastIndex) delay(450)
                                             }
-                                            toast("Grid enviado (${files.size}/${files.size})")
+                                            toast("Grid sent (${files.size}/${files.size})")
                                         } else {
-                                            toast("Preparando y enviando...")
+                                            toast("Preparing and sending...")
                                             val (webp, readyAudio) = coroutineScope {
                                                 val webpDef = async {
                                                     if (isAnim) {
@@ -1015,7 +1008,7 @@ fun StikSoundApp() {
                             onRecordedAudio = { file ->
                                 selectedAudio = file
                                 savedAudios = LosslessAudioExtractor.listSavedAudios(context)
-                                toast("Voz grabada OK")
+                                toast("Voice recorded OK")
                             },
                             onUseInEditor = { selectedTab = 0 }
                         )
@@ -1026,7 +1019,7 @@ fun StikSoundApp() {
                             onCancelPackSend = {
                                 packSendJob?.cancel()
                                 sendingPackProgress = null
-                                toast("Cancelado")
+                                toast("Cancelled")
                             },
                             onCreateFolder = { name -> folders = stickerRepo.createFolder(name) },
                             onDeleteFolder = { id ->
@@ -1035,15 +1028,15 @@ fun StikSoundApp() {
                             },
                             onMoveToFolder = { stId, fldId ->
                                 libraryItems = stickerRepo.moveStickerToFolder(stId, fldId)
-                                toast("Movido OK")
+                                toast("Moved OK")
                             },
                             onMoveMultipleToFolder = { ids, fldId ->
                                 libraryItems = stickerRepo.moveMultipleToFolder(ids, fldId)
-                                toast("${ids.size} stickers movidos")
+                                toast("${ids.size} stickers moved")
                             },
                             onSendFolder = { fld ->
                                 if (!engineStatus.running) {
-                                    toast("Iniciá el servidor en WhatsApp")
+                                    toast("Start the server in WhatsApp")
                                     selectedTab = 3
                                     return@LibraryScreen
                                 }
@@ -1066,7 +1059,7 @@ fun StikSoundApp() {
                                             }
                                             if (idx < packStickers.lastIndex) delay(Random.nextLong(2500L, 4200L))
                                         }
-                                        toast("Carpeta enviada OK")
+                                        toast("Folder sent OK")
                                     } finally {
                                         sendingPackProgress = null
                                     }
@@ -1080,7 +1073,7 @@ fun StikSoundApp() {
                             onBatchImport = { batchPicker.launch("image/*") },
                             onSendItem = { item ->
                                 if (!engineStatus.running) {
-                                    toast("Iniciá el servidor en WhatsApp")
+                                    toast("Start the server in WhatsApp")
                                     selectedTab = 3
                                     return@LibraryScreen
                                 }
@@ -1100,19 +1093,19 @@ fun StikSoundApp() {
                             },
                             onDeleteItem = { item ->
                                 libraryItems = stickerRepo.delete(item.id)
-                                toast("Eliminado")
+                                toast("Deleted")
                             },
                             onDeleteMultiple = { ids ->
                                 var latest = libraryItems
                                 ids.forEach { latest = stickerRepo.delete(it) }
                                 libraryItems = latest
-                                toast("${ids.size} eliminados")
+                                toast("${ids.size} deleted")
                             },
                             onUpdateItemMetadata = { item, pack, author, emojis ->
                                 scope.launch {
                                     runCatching {
                                         StickerImageProcessor.attachWhatsAppExif(File(item.imagePath), pack, author, emojis)
-                                        toast("EXIF actualizado OK")
+                                        toast("EXIF updated OK")
                                     }.onFailure { toast("Error EXIF: ${it.message}") }
                                 }
                             }
@@ -1127,7 +1120,7 @@ fun StikSoundApp() {
                             onToggleSelfChat = { scope.launch { themeRepo.setSendToSelfChat(it) } },
                             onStartServer = {
                                 WhatsAppEngineService.startEngine(context)
-                                toast("Iniciando servidor...")
+                                toast("Starting server...")
                                 scope.launch {
                                     repeat(8) {
                                         delay(1200)
@@ -1144,7 +1137,7 @@ fun StikSoundApp() {
                                     WhatsAppEngineService.stopEngine(context)
                                     delay(400)
                                     engineStatus = EngineStatus(running = false, connected = false, pairingCode = null, label = "Offline")
-                                    toast("Servidor detenido")
+                                    toast("Server stopped")
                                 }
                             },
                             onResetSignal = {
@@ -1171,7 +1164,7 @@ fun StikSoundApp() {
                                     runCatching {
                                         val on = waClient.setBotMode(enabled)
                                         engineStatus = engineStatus.copy(botModeEnabled = on)
-                                        toast(if (on) "Bot público activado (2do plano listo)" else "Bot público desactivado")
+                                        toast(if (on) "Public bot enabled (background ready)" else "Public bot disabled")
                                     }.onFailure {
                                         engineStatus = engineStatus.copy(botModeEnabled = !enabled)
                                         toast("Error Bot: ${it.message}")
@@ -1183,8 +1176,8 @@ fun StikSoundApp() {
                                 scope.launch {
                                     runCatching {
                                         val code = waClient.requestPairingCode(phone)
-                                        engineStatus = engineStatus.copy(pairingCode = code, label = "Online · Código listo")
-                                        toast("Código: $code")
+                                        engineStatus = engineStatus.copy(pairingCode = code, label = "Online · Code ready")
+                                        toast("Code: $code")
                                     }.onFailure { toast("Error: ${it.message}") }
                                 }
                             },
@@ -1193,11 +1186,9 @@ fun StikSoundApp() {
                                     runCatching {
                                         val remoteLogoutConfirmed = waClient.unlinkNumber()
                                         engineStatus = waClient.getStatus()
-                                        toast(if (themeSettings.language == com.stiksound.studio.ui.theme.AppLanguage.EN) {
+                                        toast(
                                             if (remoteLogoutConfirmed) "Number unlinked" else "Local link cleared. Check WhatsApp > Linked devices if it still appears."
-                                        } else {
-                                            if (remoteLogoutConfirmed) "Número desvinculado" else "Se borró la vinculación local. Revisá Dispositivos vinculados en WhatsApp si todavía aparece."
-                                        })
+                                        )
                                     }.onFailure { toast("Error: ${it.message}") }
                                 }
                             }
@@ -1211,7 +1202,6 @@ fun StikSoundApp() {
                                     themeRepo.setAccent(it)
                                 }
                             },
-                            onSelectLanguage = { scope.launch { themeRepo.setLanguage(it) } },
                             onToggleFloatingNav = { scope.launch { themeRepo.setFloatingNavBar(it) } },
                             onSelectNavLabelMode = { scope.launch { themeRepo.setNavLabelMode(it) } },
                             onSelectTabTransition = { scope.launch { themeRepo.setTabTransition(it) } },
@@ -1221,7 +1211,7 @@ fun StikSoundApp() {
                             onUpdateMetadata = {
                                 scope.launch {
                                     themeRepo.setStickerMetadata(it)
-                                    toast("Metadatos OK")
+                                    toast("Metadata OK")
                                 }
                             },
                             onToggleExpressive = { scope.launch { themeRepo.setExpressiveEnabled(it) } },
@@ -1230,7 +1220,7 @@ fun StikSoundApp() {
                                 scope.launch {
                                     themeRepo.setUseMotorV2App(enabled)
                                     SimpleStickerNativeEncoder.purgeInactiveCache(context, enabled)
-                                    toast(if (enabled) "Mi Chat: Motor v2 (Simple-Sticker) activo" else "Mi Chat: Motor v1 activo")
+                                    toast(if (enabled) "My Chat: Engine v2 (Simple-Sticker) active" else "My Chat: Engine v1 active")
                                 }
                             },
                             onToggleMotorV2Bot = { enabled ->
@@ -1239,7 +1229,7 @@ fun StikSoundApp() {
                                     SimpleStickerNativeEncoder.purgeInactiveCache(context, enabled)
                                     if (engineStatus.running) {
                                         val wasBotOn = engineStatus.botModeEnabled
-                                        toast(if (enabled) "Reiniciando Bot con Motor v2..." else "Reiniciando Bot con Motor v1...")
+                                        toast(if (enabled) "Restarting bot with Engine v2..." else "Restarting bot with Engine v1...")
                                         waClient.requestShutdown()
                                         delay(500)
                                         WhatsAppEngineService.stopEngine(context)
@@ -1251,12 +1241,12 @@ fun StikSoundApp() {
                                             engineStatus = st
                                             if (st.running) {
                                                 if (wasBotOn) runCatching { waClient.setBotMode(true) }
-                                                toast(if (enabled) "Bot listo con Motor v2 (Simple-Sticker)" else "Bot listo con Motor v1")
+                                                toast(if (enabled) "Bot ready with Engine v2 (Simple-Sticker)" else "Bot ready with Engine v1")
                                                 return@launch
                                             }
                                         }
                                     } else {
-                                        toast(if (enabled) "Bot configurado en Motor v2 (Simple-Sticker)" else "Bot configurado en Motor v1")
+                                        toast(if (enabled) "Bot set to Engine v2 (Simple-Sticker)" else "Bot set to Engine v1")
                                     }
                                 }
                             },
