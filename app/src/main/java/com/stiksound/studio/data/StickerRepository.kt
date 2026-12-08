@@ -11,10 +11,10 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-enum class StickerType(val labelEs: String, val labelEn: String) {
-    STATIC("Estático", "Static"),
-    SOUND_STATIC("Con sonido", "With sound"),
-    SOUND_VIDEO("Animado + sonido", "Animated + sound")
+enum class StickerType(val label: String) {
+    STATIC("Static"),
+    SOUND_STATIC("With sound"),
+    SOUND_VIDEO("Animated + sound")
 }
 
 data class StickerItem(
@@ -168,7 +168,7 @@ class StickerRepository(private val context: Context) {
                     }
                 }
             }
-        } ?: throw IllegalStateException("No se pudo escribir el archivo .stks")
+        } ?: throw IllegalStateException("Could not write the .stks file")
         items.size
     }
 
@@ -191,16 +191,16 @@ class StickerRepository(private val context: Context) {
                         entry = zis.nextEntry
                     }
                 }
-            } ?: throw IllegalStateException("No se pudo leer el archivo .stks")
+            } ?: throw IllegalStateException("Could not read the .stks file")
 
             val manifestFile = File(tmpDir, "stiksound_pack.json")
-            if (!manifestFile.exists()) throw IllegalStateException("Archivo inválido: no es un pack .stks de StikSound Studio.")
+            if (!manifestFile.exists()) throw IllegalStateException("Invalid file: not a StikSound Studio .stks pack.")
             val manifest = JSONObject(manifestFile.readText())
             if (manifest.optString("format") != "stiksound-pack-v1") {
-                throw IllegalStateException("Formato .stks incompatible.")
+                throw IllegalStateException("Incompatible .stks format.")
             }
 
-            val packName = manifest.optString("packName", "Pack importado")
+            val packName = manifest.optString("packName", "Imported pack")
             val newFolder = StickerFolder(id = "fld_${System.currentTimeMillis()}", name = packName)
             saveFolders(listOf(newFolder) + loadFolders())
 
