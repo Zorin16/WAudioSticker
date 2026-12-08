@@ -11,10 +11,11 @@ import android.os.IBinder
 import android.os.Process
 import androidx.core.app.NotificationCompat
 import java.io.File
+import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 /**
- * Servicio en primer plano (:node_engine) con inicio y parada manual limpia.
+ * Foreground service (:node_engine) with clean manual start and stop.
  */
 class WhatsAppEngineService : Service() {
 
@@ -81,8 +82,22 @@ class WhatsAppEngineService : Service() {
 
     private fun extractNodeProjectIfNeeded(): File {
         val targetDir = File(filesDir, "nodejs-project")
-        val marker = File(targetDir, ".v7_0_extracted")
-        if (marker.exists() && File(targetDir, "main.js").exists()) {
+        val marker = File(targetDir, ".extracted_sha256")
+        // Re-extract whenever the bundled Node project changes, so app updates
+        // actually replace main.js instead of reusing the first extracted copy.
+        val assetHash = assets.open("nodejs-project.zip").use { input ->
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (File(targetDir, "main.js").exists() &&
+            runCatching { marker.readText().trim() }.getOrDefault("") == assetHash
+        ) {
             return targetDir
         }
         if (targetDir.exists()) targetDir.deleteRecursively()
@@ -104,7 +119,7 @@ class WhatsAppEngineService : Service() {
                 }
             }
         }
-        marker.writeText("ok")
+        marker.writeText(assetHash)
         return targetDir
     }
 
@@ -129,7 +144,7 @@ class WhatsAppEngineService : Service() {
         } else null
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("WAudioSticker")
-            .setContentText("Servicio de WhatsApp activo")
+            .setContentText("WhatsApp service active")
             .setSmallIcon(com.stiksound.studio.R.drawable.ic_launcher_monochrome)
             .setContentIntent(pending)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -140,7 +155,7 @@ class WhatsAppEngineService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Mantener vivo el servicio y el worker multimedia al cerrar la app desde Recientes
+        // Keep the service and media worker alive when the app is closed from Recents
         com.stiksound.studio.engine.LocalBotMediaServer.ensureStarted(this)
         super.onTaskRemoved(rootIntent)
     }
