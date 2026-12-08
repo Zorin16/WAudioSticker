@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.stiksound.studio.engine.AudioTools
 import com.stiksound.studio.engine.ExtractedAudioItem
-import com.stiksound.studio.ui.theme.tr
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -110,7 +109,7 @@ fun AudioScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(false to tr("Estático · 10s máx", "Static · 10s max"), true to tr("Video · 10s máx", "Video · 10s max")).forEach { (vid, label) ->
+                    listOf(false to "Static · 10s max", true to "Video · 10s max").forEach { (vid, label) ->
                         val active = isVideoMode == vid
                         Surface(
                             shape = CircleShape,
@@ -151,8 +150,8 @@ fun AudioScreen(
                             Icon(Icons.Rounded.Movie, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
                         }
                         Column {
-                            Text(tr("Extraer audio", "Extract audio"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(tr("Audio original de video", "Original video audio"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Extract audio", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("Original video audio", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -173,7 +172,7 @@ fun AudioScreen(
                             Icon(Icons.Rounded.AudioFile, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                         }
                         Column {
-                            Text(tr("Importar clip", "Import clip"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("Import clip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text("MP3, OGG, M4A, WAV", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -216,14 +215,14 @@ fun AudioScreen(
                         }
                         Column {
                             Text(
-                                if (isRecording) tr("Grabando... ${recSec}s / ${maxLimit}s", "Recording... ${recSec}s / ${maxLimit}s")
-                                else tr("Grabar nota de voz", "Record voice note"),
+                                if (isRecording) "Recording... ${recSec}s / ${maxLimit}s"
+                                else "Record voice note",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                if (isRecording) tr("Tocá para detener y guardar", "Tap to stop and save")
-                                else tr("Hasta ${maxLimit}s directo al sticker", "Up to ${maxLimit}s straight to sticker"),
+                                if (isRecording) "Tap to stop and save"
+                                else "Up to ${maxLimit}s straight to sticker",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -269,12 +268,12 @@ fun AudioScreen(
                                     }
                                 }
                                 Column {
-                                    Text(tr("Audio activo", "Active audio"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text("Active audio", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                     Text(selectedAudio.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             Button(shape = CircleShape, onClick = onUseInEditor) {
-                                Text(tr("Usar", "Use"))
+                                Text("Use")
                             }
                         }
                         if (lastExtracted != null) {
@@ -293,7 +292,7 @@ fun AudioScreen(
         if (savedAudios.isNotEmpty()) {
             item {
                 Text(
-                    tr("PISTAS GUARDADAS", "SAVED CLIPS"),
+                    "SAVED CLIPS",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 6.dp, top = 4.dp)
