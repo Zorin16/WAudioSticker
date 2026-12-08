@@ -823,7 +823,7 @@ async function initWhatsApp(phoneForPairing) {
             logEngine('WhatsApp closed the session on the server; pairing again is required.');
           } else if (statusCode === DisconnectReason.restartRequired || statusCode === 515) {
             await saveCreds().catch((e) => logEngine('Could not save credentials before restarting: ' + e.message));
-            scheduleWhatsAppReconnect('reinicio requerido por WhatsApp', true);
+            scheduleWhatsAppReconnect('restart required by WhatsApp', true);
           } else {
             scheduleWhatsAppReconnect('connection closed, statusCode=' + statusCode, false);
           }
@@ -1037,7 +1037,7 @@ async function refreshSignalSessionBeforeSend(targetJid) {
         sock.assertSessions(jidsToAssert, true),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('assertSessions timeout')), 4000); })
       ]).finally(() => { if (timer) clearTimeout(timer); });
-      logEngine(`[SEND][SIGNAL] Sessions checked/refreshed (${jidsToAssert.length} JID) en ${Date.now() - startedAt}ms`);
+      logEngine(`[SEND][SIGNAL] Sessions checked/refreshed (${jidsToAssert.length} JID) in ${Date.now() - startedAt}ms`);
       return true;
     } catch (e) {
       logEngine(`[SEND][SIGNAL][WARN] ${e && e.message ? e.message : String(e)} (${Date.now() - startedAt}ms)`);
