@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.stiksound.studio.engine.MediaKind
+import com.stiksound.studio.ui.theme.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -409,7 +410,7 @@ fun VideoTrimTimelineCard(
                             )
                             Text(
                                 text = if (seriesActive) {
-                                    "${"10s Series"} · ×$seriesParts (${(seriesCappedSec.toInt() / 60)}:%02d)".format(seriesCappedSec.toInt() % 60)
+                                    "${tr("Serie 10s", "10s Series")} · ×$seriesParts (${(seriesCappedSec.toInt() / 60)}:%02d)".format(seriesCappedSec.toInt() % 60)
                                 } else {
                                     "${fmtTime(trimRange.startMs)} – ${fmtTime(trimRange.endMs)} · ${"%.1f".format(java.util.Locale.US, trimRange.durationMs / 1000f)}s"
                                 },
@@ -434,7 +435,7 @@ fun VideoTrimTimelineCard(
                                 .clickable(onClick = onToggleSeries)
                         ) {
                             Text(
-                                text = "${"Series"} ×$seriesParts",
+                                text = "${tr("Serie", "Series")} ×$seriesParts",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (seriesActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -454,7 +455,7 @@ fun VideoTrimTimelineCard(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.Schedule,
-                                    contentDescription = "Exact time",
+                                    contentDescription = tr("Ajuste exacto", "Exact time"),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -534,7 +535,7 @@ fun VideoTrimTimelineCard(
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Exact clip range",
+                        tr("Ajuste exacto del tramo", "Exact clip range"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -555,7 +556,7 @@ fun VideoTrimTimelineCard(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Start", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("Inicio", "Start"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -612,7 +613,7 @@ fun VideoTrimTimelineCard(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Duration", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(tr("Duración", "Duration"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     FilledTonalIconButton(onClick = { draftDur = (clampedDur - 0.5f).coerceAtLeast(minClipDur) }, enabled = clampedDur > minClipDur + 0.05f, modifier = Modifier.size(28.dp)) {
                                         Icon(Icons.Rounded.Remove, null, modifier = Modifier.size(14.dp))
@@ -642,7 +643,7 @@ fun VideoTrimTimelineCard(
                                         color = if (selEnd) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
                                         modifier = Modifier.clip(CircleShape).clickable { draftDur = maxAvail }
                                     ) {
-                                        Text("To end", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = if (selEnd) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                                        Text(tr("Hasta el fin", "To end"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = if (selEnd) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                                     }
                                 }
                             }
@@ -662,10 +663,10 @@ fun VideoTrimTimelineCard(
                 Button(onClick = {
                     onRangeChange(draftStart, clampedDur)
                     showFineDialog = false
-                }) { Text("Apply") }
+                }) { Text(tr("Aplicar", "Apply")) }
             },
             dismissButton = {
-                TextButton(onClick = { showFineDialog = false }) { Text("Close") }
+                TextButton(onClick = { showFineDialog = false }) { Text(tr("Cerrar", "Close")) }
             }
         )
     }
@@ -712,14 +713,14 @@ fun AudioTrimTimelineCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Icon(Icons.Rounded.GraphicEq, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(14.dp))
                     Text(
-                        "${"Audio"}  ${fmt(range.startMs)} – ${fmt(range.endMs)} · ${"%.1f".format(java.util.Locale.US, range.durationMs / 1000f)}s",
+                        "${tr("Audio", "Audio")}  ${fmt(range.startMs)} – ${fmt(range.endMs)} · ${"%.1f".format(java.util.Locale.US, range.durationMs / 1000f)}s",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
                 Text(
-                    "Max 10s",
+                    tr("Máx. 10s", "Max 10s"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

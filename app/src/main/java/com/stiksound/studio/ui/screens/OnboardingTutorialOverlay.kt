@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.stiksound.studio.R
+import com.stiksound.studio.ui.theme.tr
 import kotlinx.coroutines.launch
 
 object OnboardingPrefs {
@@ -58,9 +59,12 @@ object OnboardingPrefs {
 }
 
 private data class TutorialPageSpec(
-    val title: String,
-    val body: String,
-    val badge: String,
+    val titleEs: String,
+    val titleEn: String,
+    val bodyEs: String,
+    val bodyEn: String,
+    val badgeEs: String,
+    val badgeEn: String,
     val icon: ImageVector,
     val useAppLogo: Boolean = false
 )
@@ -74,28 +78,40 @@ fun OnboardingTutorialOverlay(
     val pages = remember {
         listOf(
             TutorialPageSpec(
-                title = "Welcome to WAudioSticker",
-                body = "Create static, animated, and sound-synced WhatsApp stickers directly on your device.",
-                badge = "Creative studio",
+                titleEs = "Bienvenido a WAudioSticker",
+                titleEn = "Welcome to WAudioSticker",
+                bodyEs = "Creá stickers estáticos, animados y con audio sincronizado para WhatsApp directamente desde tu teléfono.",
+                bodyEn = "Create static, animated, and sound-synced WhatsApp stickers directly on your device.",
+                badgeEs = "Estudio creativo",
+                badgeEn = "Creative studio",
                 icon = Icons.Rounded.AutoAwesome,
                 useAppLogo = true
             ),
             TutorialPageSpec(
-                title = "Fast, precise editor",
-                body = "Trim clips on the filmstrip timeline, pick any color or radial gradient, use Undo/Redo, and cancel anytime.",
-                badge = "Touch editor",
+                titleEs = "Editor preciso y rápido",
+                titleEn = "Fast, precise editor",
+                bodyEs = "Recortá videos en la línea de tiempo con fotogramas, elegí cualquier color o degradado radial, usá Deshacer/Rehacer y cancelá en cualquier momento.",
+                bodyEn = "Trim clips on the filmstrip timeline, pick any color or radial gradient, use Undo/Redo, and cancel anytime.",
+                badgeEs = "Editor táctil",
+                badgeEn = "Touch editor",
                 icon = Icons.Rounded.Tune
             ),
             TutorialPageSpec(
-                title = "Smart gallery library",
-                body = "Switch between compact, grid, or list view, organize collage folders, and long-press any sticker for the radial menu.",
-                badge = "Gallery & Folders",
+                titleEs = "Biblioteca inteligente",
+                titleEn = "Smart gallery library",
+                bodyEs = "Alterná entre vista compacta, cuadrícula o lista, organizá tus carpetas collage y mantené pulsado un sticker para abrir el menú radial.",
+                bodyEn = "Switch between compact, grid, or list view, organize collage folders, and long-press any sticker for the radial menu.",
+                badgeEs = "Galería & Carpetas",
+                badgeEn = "Gallery & Folders",
                 icon = Icons.Rounded.Collections
             ),
             TutorialPageSpec(
-                title = "WhatsApp & 24/7 Bot",
-                body = "Link your account in the WhatsApp tab to send packs directly or run the public Bot (!s, !sp, !sa) even when the app is closed.",
-                badge = "On-device engine",
+                titleEs = "WhatsApp y Bot 24/7",
+                titleEn = "WhatsApp & 24/7 Bot",
+                bodyEs = "Vinculá tu cuenta en la pestaña WhatsApp para enviar packs a tu chat o activar el Bot público (!s, !sp, !sa) incluso con la app cerrada.",
+                bodyEn = "Link your account in the WhatsApp tab to send packs directly or run the public Bot (!s, !sp, !sa) even when the app is closed.",
+                badgeEs = "Motor autónomo",
+                badgeEn = "On-device engine",
                 icon = Icons.Rounded.SmartToy
             )
         )
@@ -156,7 +172,7 @@ fun OnboardingTutorialOverlay(
                     .clickable { onFinish() }
             ) {
                 Text(
-                    text = "Skip",
+                    text = tr("Skipear", "Skip"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -238,7 +254,7 @@ fun OnboardingTutorialOverlay(
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
                         ) {
                             Text(
-                                text = page.badge,
+                                text = tr(page.badgeEs, page.badgeEn),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -249,7 +265,7 @@ fun OnboardingTutorialOverlay(
                         Spacer(Modifier.height(14.dp))
 
                         Text(
-                            text = page.title,
+                            text = tr(page.titleEs, page.titleEn),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
@@ -259,7 +275,7 @@ fun OnboardingTutorialOverlay(
                         Spacer(Modifier.height(10.dp))
 
                         Text(
-                            text = page.body,
+                            text = tr(page.bodyEs, page.bodyEn),
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -310,7 +326,7 @@ fun OnboardingTutorialOverlay(
                                 shape = CircleShape,
                                 modifier = Modifier.height(48.dp)
                             ) {
-                                Text("Back")
+                                Text(tr("Atrás", "Back"))
                             }
                         }
                         Button(
@@ -328,7 +344,7 @@ fun OnboardingTutorialOverlay(
                             ) { last ->
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        text = if (last) "Get started" else "Next",
+                                        text = if (last) tr("Empezar", "Get started") else tr("Siguiente", "Next"),
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Icon(

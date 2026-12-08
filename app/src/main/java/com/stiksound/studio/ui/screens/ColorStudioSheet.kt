@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.stiksound.studio.engine.GradientDirection
 import com.stiksound.studio.engine.GradientStop
+import com.stiksound.studio.ui.theme.tr
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -215,7 +216,7 @@ fun ColorStudioPickerDialog(
                 ) {
                     Icon(
                         imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        contentDescription = "Favorite",
+                        contentDescription = tr("Favorito", "Favorite"),
                         tint = if (isFav) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -308,7 +309,7 @@ fun ColorStudioPickerDialog(
 
                 if (showAlpha) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Opacity", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(62.dp))
+                        Text(tr("Opacidad", "Opacity"), style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(62.dp))
                         Slider(value = alpha, onValueChange = { alpha = it }, valueRange = 0.1f..1f, modifier = Modifier.weight(1f).height(24.dp))
                         Text("${(alpha * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(34.dp))
                     }
@@ -360,7 +361,7 @@ fun ColorStudioPickerDialog(
                 }
 
                 // Paleta predefinida
-                Text("Palette", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Paleta", "Palette"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ColorStudioPrefs.defaultPalette) { sw ->
                         Box(
@@ -375,7 +376,7 @@ fun ColorStudioPickerDialog(
                 }
 
                 if (favorites.isNotEmpty()) {
-                    Text("Favorites", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Favoritos", "Favorites"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(favorites) { sw ->
                             Box(
@@ -391,7 +392,7 @@ fun ColorStudioPickerDialog(
                 }
 
                 if (recents.isNotEmpty()) {
-                    Text("Recent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Recientes", "Recent"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(recents) { sw ->
                             Box(
@@ -411,10 +412,10 @@ fun ColorStudioPickerDialog(
             Button(onClick = {
                 recents = ColorStudioPrefs.pushRecent(context, currentColor)
                 onConfirm(currentColor, alpha)
-            }) { Text("Apply") }
+            }) { Text(tr("Aplicar", "Apply")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancelar", "Cancel")) }
         }
     )
 }
@@ -449,12 +450,12 @@ fun GradientStudioPickerDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Gradient studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(tr("Editor de degradado", "Gradient studio"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 IconButton(
                     onClick = { savedGrads = ColorStudioPrefs.saveFavoriteGradient(context, SavedGradientPreset(stops.sortedBy { it.position }, direction)) },
                     modifier = Modifier.size(34.dp)
                 ) {
-                    Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Save favorite", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Rounded.BookmarkAdd, contentDescription = tr("Guardar favorito", "Save favorite"), tint = MaterialTheme.colorScheme.primary)
                 }
             }
         },
@@ -479,7 +480,7 @@ fun GradientStudioPickerDialog(
                         FilterChip(
                             selected = direction == dir,
                             onClick = { direction = dir },
-                            label = { Text(dir.label, style = MaterialTheme.typography.labelSmall) }
+                            label = { Text(tr(dir.labelEs, dir.labelEn), style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
@@ -490,7 +491,7 @@ fun GradientStudioPickerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Stops (${stops.size}/5)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Puntos (${stops.size}/5)", "Stops (${stops.size}/5)"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilledTonalButton(
                             onClick = {
@@ -507,7 +508,7 @@ fun GradientStudioPickerDialog(
                         ) {
                             Icon(Icons.Rounded.Add, null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text("Stop", style = MaterialTheme.typography.labelSmall)
+                            Text(tr("Punto", "Stop"), style = MaterialTheme.typography.labelSmall)
                         }
                         if (stops.size > 2) {
                             IconButton(
@@ -552,7 +553,7 @@ fun GradientStudioPickerDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("${"Stop position"} #${safeIdx + 1}: ${(activeStop.position * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                            Text("${tr("Posición punto", "Stop position")} #${safeIdx + 1}: ${(activeStop.position * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
                             FilledTonalButton(
                                 onClick = { editingStopColorIdx = safeIdx },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -560,7 +561,7 @@ fun GradientStudioPickerDialog(
                             ) {
                                 Box(Modifier.size(12.dp).clip(CircleShape).background(Color(activeStop.color)))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Pick color", style = MaterialTheme.typography.labelSmall)
+                                Text(tr("Cambiar color", "Pick color"), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                         Slider(
@@ -575,7 +576,7 @@ fun GradientStudioPickerDialog(
                 }
 
                 // Presets y favoritos
-                Text("Presets & favorites", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Degradados predefinidos y favoritos", "Presets & favorites"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(savedGrads + ColorStudioPrefs.defaultGradients) { preset ->
                         Box(
@@ -596,18 +597,18 @@ fun GradientStudioPickerDialog(
         },
         confirmButton = {
             Button(onClick = { onConfirm(stops.sortedBy { it.position }, direction) }) {
-                Text("Apply")
+                Text(tr("Aplicar", "Apply"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancelar", "Cancel")) }
         }
     )
 
     val editIdx = editingStopColorIdx
     if (editIdx != null && editIdx in stops.indices) {
         ColorStudioPickerDialog(
-            title = "Stop #${editIdx + 1} color",
+            title = tr("Color del punto #${editIdx + 1}", "Stop #${editIdx + 1} color"),
             initialColor = stops[editIdx].color,
             onDismiss = { editingStopColorIdx = null },
             onConfirm = { c, _ ->

@@ -64,9 +64,11 @@ import com.stiksound.studio.data.StickerFolder
 import com.stiksound.studio.data.StickerItem
 import com.stiksound.studio.data.StickerType
 import com.stiksound.studio.engine.EngineStatus
+import com.stiksound.studio.ui.theme.AppLanguage
 import com.stiksound.studio.ui.theme.AppThemeMode
 import com.stiksound.studio.ui.theme.StickerMetadata
 import com.stiksound.studio.ui.theme.ThemeSettings
+import com.stiksound.studio.ui.theme.tr
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -123,10 +125,10 @@ fun LibraryScreen(
     val radialHitPx = with(density) { 44.dp.toPx() }
 
     val radialActions = listOf(
-        RadialActionSpec("send", "Send", Icons.Rounded.Send),
-        RadialActionSpec("folder", "Folder", Icons.Rounded.DriveFileMove),
-        RadialActionSpec("select", "Select", Icons.Rounded.Checklist),
-        RadialActionSpec("delete", "Delete", Icons.Rounded.DeleteOutline, destructive = true)
+        RadialActionSpec("send", tr("Enviar", "Send"), Icons.Rounded.Send),
+        RadialActionSpec("folder", tr("Carpeta", "Folder"), Icons.Rounded.DriveFileMove),
+        RadialActionSpec("select", tr("Seleccionar", "Select"), Icons.Rounded.Checklist),
+        RadialActionSpec("delete", tr("Eliminar", "Delete"), Icons.Rounded.DeleteOutline, destructive = true)
     )
 
     val selectedFolder = folders.firstOrNull { it.id == selectedFolderId }
@@ -175,8 +177,8 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     listOf(
-                        "Stickers" to 0,
-                        "Folders" to 1
+                        tr("Stickers", "Stickers") to 0,
+                        tr("Carpetas", "Folders") to 1
                     ).forEach { (label, idx) ->
                         val active = libSegment == idx
                         Column(
@@ -226,7 +228,7 @@ fun LibraryScreen(
                             IconButton(onClick = { selectedIds = emptySet() }, modifier = Modifier.size(32.dp)) {
                                 Icon(Icons.Rounded.Close, null, modifier = Modifier.size(18.dp))
                             }
-                            Text("${selectedIds.size} ${"sel."}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("${selectedIds.size} ${tr("sel.", "sel.")}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             FilledTonalButton(
@@ -237,7 +239,7 @@ fun LibraryScreen(
                             ) {
                                 Icon(Icons.Rounded.DriveFileMove, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Move", style = MaterialTheme.typography.labelSmall)
+                                Text(tr("Mover", "Move"), style = MaterialTheme.typography.labelSmall)
                             }
                             IconButton(
                                 onClick = {
@@ -275,10 +277,10 @@ fun LibraryScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             IconButton(onClick = { onSendFolder(selectedFolder) }, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Rounded.Send, "Send folder", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                                Icon(Icons.Rounded.Send, tr("Enviar carpeta", "Send folder"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
                             }
                             IconButton(onClick = { onExportFolderStks(selectedFolder) }, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Rounded.IosShare, "Export .stks", modifier = Modifier.size(19.dp))
+                                Icon(Icons.Rounded.IosShare, tr("Exportar .stks", "Export .stks"), modifier = Modifier.size(19.dp))
                             }
                             IconButton(onClick = { sheetFolder = selectedFolder }, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Rounded.MoreHoriz, null, modifier = Modifier.size(20.dp))
@@ -314,7 +316,7 @@ fun LibraryScreen(
                                 decorationBox = { inner ->
                                     if (searchQuery.isEmpty()) {
                                         Text(
-                                            "Search your library...",
+                                            tr("Buscar en tu biblioteca...", "Search your library..."),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                                         )
@@ -339,16 +341,16 @@ fun LibraryScreen(
                         modifier = Modifier.size(42.dp).clip(CircleShape).clickable { showNewFolderDialog = true }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Add, "New folder", modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.Add, tr("Nueva carpeta", "New folder"), modifier = Modifier.size(22.dp))
                         }
                     }
                 }
 
                 // Fila de filtros rápidos + densidad + importar (estilo Pinterest)
                 val filterChips = listOf(
-                    0 to "All",
-                    1 to "With audio",
-                    2 to "Animated"
+                    0 to tr("Todos", "All"),
+                    1 to tr("Con audio", "With audio"),
+                    2 to tr("Animados", "Animated")
                 )
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -370,7 +372,7 @@ fun LibraryScreen(
                                             1 -> Icons.Rounded.GridView
                                             else -> Icons.Rounded.ViewAgenda
                                         },
-                                        contentDescription = "Switch view",
+                                        contentDescription = tr("Cambiar vista", "Switch view"),
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -424,7 +426,7 @@ fun LibraryScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(Icons.Rounded.Collections, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("Batch", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(tr("Lote", "Batch"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -448,7 +450,7 @@ fun LibraryScreen(
                             Text(sendingPackProgress, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         }
                         TextButton(onClick = onCancelPackSend, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                            Text("Cancel", color = MaterialTheme.colorScheme.error)
+                            Text(tr("Cancelar", "Cancel"), color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -471,12 +473,12 @@ fun LibraryScreen(
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(24.dp)) {
                                 StudioLottieBadge(R.raw.lottie_empty_gallery, MaterialTheme.colorScheme.primary, Modifier.size(110.dp))
-                                Text("No folders yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text("Organize your stickers into visual boards", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(tr("Sin carpetas todavía", "No folders yet"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(tr("Organizá tus stickers en tableros visuales", "Organize your stickers into visual boards"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Button(shape = CircleShape, onClick = { showNewFolderDialog = true }) {
                                     Icon(Icons.Rounded.CreateNewFolder, null, modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Create folder")
+                                    Text(tr("Crear carpeta", "Create folder"))
                                 }
                             }
                         }
@@ -552,7 +554,7 @@ fun LibraryScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(fld.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(
-                                                if (audioCount > 0) "${folderItems.size} stickers · $audioCount ${"audio"}" else "${folderItems.size} stickers",
+                                                if (audioCount > 0) "${folderItems.size} stickers · $audioCount ${tr("con audio", "audio")}" else "${folderItems.size} stickers",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1
@@ -571,12 +573,12 @@ fun LibraryScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(24.dp)) {
                             StudioLottieBadge(R.raw.lottie_empty_gallery, MaterialTheme.colorScheme.primary, Modifier.size(116.dp))
                             Text(
-                                if (searchQuery.isNotBlank()) "No results" else "Your gallery is empty",
+                                if (searchQuery.isNotBlank()) tr("Sin resultados", "No results") else tr("Tu galería está vacía", "Your gallery is empty"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                "Create your first sticker or import a .stks pack",
+                                tr("Creá tu primer sticker o importá un paquete .stks", "Create your first sticker or import a .stks pack"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -707,11 +709,11 @@ fun LibraryScreen(
                                             if (item.type == StickerType.SOUND_VIDEO) {
                                                 add(if (item.durationSec > 0f) "0:%02d".format(item.durationSec.toInt().coerceAtLeast(1)) else "Animado")
                                             }
-                                            if (item.audioPath != null) add("Audio")
+                                            if (item.audioPath != null) add(tr("Con audio", "Audio"))
                                             if (!folderName.isNullOrBlank()) add(folderName)
                                         }
                                         Text(
-                                            text = if (tags.isEmpty()) "Static" else tags.joinToString(" · "),
+                                            text = if (tags.isEmpty()) tr("Estático", "Static") else tags.joinToString(" · "),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -719,7 +721,7 @@ fun LibraryScreen(
                                         )
                                     }
                                     IconButton(onClick = { onSendItem(item) }, modifier = Modifier.size(34.dp)) {
-                                        Icon(Icons.Rounded.Send, "Send", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Send, tr("Enviar", "Send"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                     }
                                     IconButton(onClick = { sheetItem = item }, modifier = Modifier.size(32.dp)) {
                                         Icon(Icons.Rounded.MoreHoriz, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
@@ -934,10 +936,10 @@ fun LibraryScreen(
             ) {
                 Text(current.title.ifBlank { "Sticker" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
                 listOf(
-                    Triple("Send to WhatsApp", Icons.Rounded.Send, { onSendItem(current) }),
-                    Triple("Move to folder", Icons.Rounded.DriveFileMove, { moveDialogItem = current }),
-                    Triple("Select multiple", Icons.Rounded.Checklist, { selectedIds = selectedIds + current.id }),
-                    Triple("Delete sticker", Icons.Rounded.DeleteOutline, { onDeleteItem(current) })
+                    Triple(tr("Enviar a WhatsApp", "Send to WhatsApp"), Icons.Rounded.Send, { onSendItem(current) }),
+                    Triple(tr("Mover a carpeta", "Move to folder"), Icons.Rounded.DriveFileMove, { moveDialogItem = current }),
+                    Triple(tr("Seleccionar varios", "Select multiple"), Icons.Rounded.Checklist, { selectedIds = selectedIds + current.id }),
+                    Triple(tr("Eliminar sticker", "Delete sticker"), Icons.Rounded.DeleteOutline, { onDeleteItem(current) })
                 ).forEachIndexed { idx, (lbl, ic, act) ->
                     val isDel = idx == 3
                     Surface(
@@ -976,9 +978,9 @@ fun LibraryScreen(
             ) {
                 Text(fld.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
                 listOf(
-                    Triple("Send folder to WhatsApp", Icons.Rounded.Send, { onSendFolder(fld) }),
-                    Triple("Export .stks pack", Icons.Rounded.IosShare, { onExportFolderStks(fld) }),
-                    Triple("Delete folder", Icons.Rounded.DeleteOutline, {
+                    Triple(tr("Enviar carpeta a WhatsApp", "Send folder to WhatsApp"), Icons.Rounded.Send, { onSendFolder(fld) }),
+                    Triple(tr("Exportar paquete .stks", "Export .stks pack"), Icons.Rounded.IosShare, { onExportFolderStks(fld) }),
+                    Triple(tr("Eliminar carpeta", "Delete folder"), Icons.Rounded.DeleteOutline, {
                         onDeleteFolder(fld.id)
                         if (selectedFolderId == fld.id) selectedFolderId = null
                     })
@@ -1011,12 +1013,12 @@ fun LibraryScreen(
     if (showNewFolderDialog) {
         AlertDialog(
             onDismissRequest = { showNewFolderDialog = false },
-            title = { Text("New folder") },
+            title = { Text(tr("Nueva carpeta", "New folder")) },
             text = {
                 OutlinedTextField(
                     value = newFolderName,
                     onValueChange = { newFolderName = it },
-                    label = { Text("Name") },
+                    label = { Text(tr("Nombre", "Name")) },
                     singleLine = true
                 )
             },
@@ -1027,9 +1029,9 @@ fun LibraryScreen(
                         newFolderName = ""
                         showNewFolderDialog = false
                     }
-                }) { Text("Create") }
+                }) { Text(tr("Crear", "Create")) }
             },
-            dismissButton = { TextButton(onClick = { showNewFolderDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showNewFolderDialog = false }) { Text(tr("Cancelar", "Cancel")) } }
         )
     }
 
@@ -1037,7 +1039,7 @@ fun LibraryScreen(
     moveDialogItem?.let { target ->
         AlertDialog(
             onDismissRequest = { moveDialogItem = null },
-            title = { Text("Move to folder") },
+            title = { Text(tr("Mover a carpeta", "Move to folder")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
@@ -1047,7 +1049,7 @@ fun LibraryScreen(
                     ) {
                         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Icon(Icons.Rounded.FolderOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("No folder")
+                            Text(tr("Sin carpeta", "No folder"))
                         }
                     }
                     folders.forEach { fld ->
@@ -1064,7 +1066,7 @@ fun LibraryScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { moveDialogItem = null }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { moveDialogItem = null }) { Text(tr("Cerrar", "Close")) } }
         )
     }
 
@@ -1072,7 +1074,7 @@ fun LibraryScreen(
     if (showBatchMoveDialog && selectedIds.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { showBatchMoveDialog = false },
-            title = { Text("Move ${selectedIds.size} stickers to...") },
+            title = { Text(tr("Mover ${selectedIds.size} stickers a...", "Move ${selectedIds.size} stickers to...")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
@@ -1086,7 +1088,7 @@ fun LibraryScreen(
                     ) {
                         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Icon(Icons.Rounded.FolderOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("No folder")
+                            Text(tr("Sin carpeta", "No folder"))
                         }
                     }
                     folders.forEach { fld ->
@@ -1107,7 +1109,7 @@ fun LibraryScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showBatchMoveDialog = false }) { Text("Cancel") } }
+            confirmButton = { TextButton(onClick = { showBatchMoveDialog = false }) { Text(tr("Cancelar", "Cancel")) } }
         )
     }
 
@@ -1192,7 +1194,7 @@ fun LibraryScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                                 Text(
-                                    current.type.label,
+                                    tr(current.type.labelEs, current.type.labelEn),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1308,7 +1310,7 @@ fun LibraryScreen(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
-                                                if (playing) "Playing" else "Play synced",
+                                                if (playing) tr("Reproduciendo", "Playing") else tr("Escuchar sincronizado", "Play synced"),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = Color.White
                                             )
@@ -1331,13 +1333,13 @@ fun LibraryScreen(
 
                     if (showMetaFields) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(value = editPack, onValueChange = { editPack = it }, label = { Text("Pack") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(value = editAuthor, onValueChange = { editAuthor = it }, label = { Text("Author") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = editPack, onValueChange = { editPack = it }, label = { Text(tr("Paquete", "Pack")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = editAuthor, onValueChange = { editAuthor = it }, label = { Text(tr("Autor", "Author")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(value = editEmojis, onValueChange = { editEmojis = it }, label = { Text("Emojis") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             FilledTonalButton(shape = CircleShape, modifier = Modifier.fillMaxWidth(), onClick = {
                                 onUpdateItemMetadata(current, editPack, editAuthor, editEmojis)
                                 showMetaFields = false
-                            }) { Text("Save EXIF") }
+                            }) { Text(tr("Guardar EXIF", "Save EXIF")) }
                         }
                     }
 
@@ -1348,7 +1350,7 @@ fun LibraryScreen(
                     ) {
                         Icon(Icons.Rounded.Send, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Send to WhatsApp", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Enviar a WhatsApp", "Send to WhatsApp"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1360,7 +1362,7 @@ fun LibraryScreen(
                         ) {
                             Icon(Icons.Rounded.DriveFileMove, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Folder", maxLines = 1, softWrap = false)
+                            Text(tr("Carpeta", "Folder"), maxLines = 1, softWrap = false)
                         }
                         FilledTonalButton(
                             shape = CircleShape,
@@ -1456,15 +1458,15 @@ fun WhatsAppScreen(
                             Column {
                                 Text(
                                     when {
-                                        engineStatus.connected -> "WhatsApp Connected"
-                                        engineStatus.running -> "Engine Running"
-                                        else -> "Engine Stopped"
+                                        engineStatus.connected -> tr("WhatsApp Conectado", "WhatsApp Connected")
+                                        engineStatus.running -> tr("Motor Activo", "Engine Running")
+                                        else -> tr("Motor Detenido", "Engine Stopped")
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    engineStatus.label.ifBlank { "Autonomous local engine" },
+                                    engineStatus.label.ifBlank { tr("Servidor local autónomo", "Autonomous local engine") },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -1472,7 +1474,7 @@ fun WhatsAppScreen(
                                 )
                             }
                         }
-                        com.stiksound.studio.ui.theme.StudioTipBox(tooltip = "Refresh status") {
+                        com.stiksound.studio.ui.theme.StudioTipBox(tooltip = tr("Actualizar estado", "Refresh status")) {
                             IconButton(onClick = onRefreshStatus, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Rounded.Refresh, null, Modifier.size(20.dp))
                             }
@@ -1489,7 +1491,7 @@ fun WhatsAppScreen(
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer
                             ) else ButtonDefaults.buttonColors()
                         ) {
-                            Text(if (engineStatus.running) "Stop" else "Start engine")
+                            Text(if (engineStatus.running) tr("Detener", "Stop") else tr("Iniciar motor", "Start engine"))
                         }
                         if (engineStatus.connected) {
                             FilledTonalButton(
@@ -1511,7 +1513,7 @@ fun WhatsAppScreen(
                             shape = CircleShape,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
                         ) {
-                            Text("Unlink number")
+                            Text(tr("Desvincular número", "Unlink number"))
                         }
                     }
 
@@ -1527,7 +1529,7 @@ fun WhatsAppScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Button(shape = CircleShape, modifier = Modifier.height(52.dp), onClick = { if (phoneInput.isNotBlank()) onRequestPairing(phoneInput.trim()) }) {
-                                Text("Pair")
+                                Text(tr("Código", "Pair"))
                             }
                         }
                     }
@@ -1546,7 +1548,7 @@ fun WhatsAppScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column {
-                                    Text("Pairing code", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text(tr("Código de vinculación", "Pairing code"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                     Text(engineStatus.pairingCode, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 }
                                 Icon(Icons.Rounded.ContentCopy, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -1568,10 +1570,10 @@ fun WhatsAppScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Self Chat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(tr("Mi Chat", "Self Chat"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Switch(checked = sendToSelfChat, onCheckedChange = onToggleSelfChat)
                         }
-                        Text("Send directly to self", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Envío directo a vos", "Send directly to self"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Surface(
@@ -1585,7 +1587,7 @@ fun WhatsAppScreen(
                             Text("Bot", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Switch(checked = engineStatus.botModeEnabled, onCheckedChange = onToggleBotMode)
                         }
-                        Text("${engineStatus.botHandledCount} ${"created"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${engineStatus.botHandledCount} ${tr("creados", "created")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -1596,7 +1598,7 @@ fun WhatsAppScreen(
                 OutlinedTextField(
                     value = targetJid,
                     onValueChange = onTargetJidChange,
-                    label = { Text("Target number") },
+                    label = { Text(tr("Número destino (ej. 549...)", "Target number")) },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -1634,22 +1636,18 @@ fun WhatsAppScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Bot commands", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text("!s  ·  !sp  ·  !sa  ·  !mute  ·  !hd  ·  !commands", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("Comandos del bot", "Bot commands"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("!s  ·  !sp  ·  !sa  ·  !mudo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Icon(if (showBotCommands) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     val cmds = listOf(
-                        "!s" to "Photo, video or GIF sticker",
-                        "!sp" to "Video in 10s parts",
-                        "!sp mute" to "Muted 10s parts",
-                        "!sa" to "Image + audio",
-                        "!mute" to "Muted video",
-                        "!sc" to "Circle sticker",
-                        "!hd" to "Original-quality video",
-                        "!hd1080" to "2K/4K shrunk to 1080p60",
-                        "!ping" to "Bot status",
-                        "!commands" to "Command list"
+                        "!s" to tr("Foto o video c/audio", "Photo or sound video"),
+                        "!sp" to tr("Video en partes 10s", "Video in 10s parts"),
+                        "!sa" to tr("Imagen + audio", "Image + audio"),
+                        "!mudo" to tr("Video sin audio", "Muted video"),
+                        "!sc" to tr("Sticker circular", "Circle sticker"),
+                        "!ayuda" to tr("Lista de comandos", "Command list")
                     )
                     AnimatedVisibility(
                         visible = showBotCommands,
@@ -1682,18 +1680,21 @@ fun WhatsAppScreen(
     if (showUnlinkConfirmation) {
         AlertDialog(
             onDismissRequest = { showUnlinkConfirmation = false },
-            title = { Text("Unlink this number?") },
+            title = { Text(tr("¿Desvincular este número?", "Unlink this number?")) },
             text = {
-                Text("This will log WhatsApp out of this app and remove the saved link. To use the bot again, you will need to link the number again.")
+                Text(tr(
+                    "Se cerrará la sesión de WhatsApp en esta app y se borrará la vinculación guardada. Para volver a usar el bot tendrás que vincular el número otra vez.",
+                    "This will log WhatsApp out of this app and remove the saved link. To use the bot again, you will need to link the number again."
+                ))
             },
             confirmButton = {
                 TextButton(onClick = {
                     showUnlinkConfirmation = false
                     onUnlinkNumber()
-                }) { Text("Unlink", color = MaterialTheme.colorScheme.error) }
+                }) { Text(tr("Desvincular", "Unlink"), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showUnlinkConfirmation = false }) { Text("Cancel") }
+                TextButton(onClick = { showUnlinkConfirmation = false }) { Text(tr("Cancelar", "Cancel")) }
             }
         )
     }
@@ -1704,6 +1705,7 @@ fun SettingsScreen(
     themeSettings: ThemeSettings,
     onSelectTheme: (AppThemeMode) -> Unit,
     onSelectAccent: (com.stiksound.studio.ui.theme.AccentPreset) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onToggleFloatingNav: (Boolean) -> Unit,
     onSelectNavLabelMode: (com.stiksound.studio.ui.theme.FloatingBarLabelMode) -> Unit,
     onSelectTabTransition: (com.stiksound.studio.ui.theme.TabTransitionStyle) -> Unit,
@@ -1731,9 +1733,44 @@ fun SettingsScreen(
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Grupo Idioma (primero arriba de todo)
+        item {
+            Text(tr("IDIOMA", "LANGUAGE"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        val active = themeSettings.language == lang
+                        Surface(
+                            shape = CircleShape,
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.weight(1f).clip(CircleShape).clickable { onSelectLanguage(lang) }
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    lang.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Grupo Apariencia Minimalista
         item {
-            Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+            Text(tr("APARIENCIA", "APPEARANCE"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1753,8 +1790,8 @@ fun SettingsScreen(
                                     Text(
                                         when (m) {
                                             AppThemeMode.SYSTEM -> "Auto"
-                                            AppThemeMode.LIGHT -> "Light"
-                                            AppThemeMode.DARK -> "Dark"
+                                            AppThemeMode.LIGHT -> tr("Claro", "Light")
+                                            AppThemeMode.DARK -> tr("Oscuro", "Dark")
                                             AppThemeMode.AMOLED -> "AMOLED"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
@@ -1784,7 +1821,7 @@ fun SettingsScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("System colors (Material You)", style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("Colores del sistema (Material You)", "System colors (Material You)"), style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = themeSettings.dynamicColor, onCheckedChange = onToggleDynamicColor)
                     }
                 }
@@ -1793,7 +1830,7 @@ fun SettingsScreen(
 
         // Grupo Barra Cupertino
         item {
-            Text("NAVIGATION BAR", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+            Text(tr("BARRA DE NAVEGACIÓN", "NAVIGATION BAR"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1802,7 +1839,7 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Floating bar", style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("Barra flotante", "Floating bar"), style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = themeSettings.floatingNavBar, onCheckedChange = onToggleFloatingNav)
                     }
                     Surface(
@@ -1817,11 +1854,11 @@ fun SettingsScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                                 Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
-                                Text("Animation", style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
+                                Text(tr("Animación", "Animation"), style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    themeSettings.tabTransition.label,
+                                    tr(themeSettings.tabTransition.labelEs, themeSettings.tabTransition.labelEn),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold,
@@ -1839,8 +1876,8 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Customize bar", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text("Labels, size and opacity", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(tr("Personalizar barra", "Customize bar"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(tr("Etiquetas, tamaño y opacidad", "Labels, size and opacity"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(if (showNavDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -1859,14 +1896,14 @@ fun SettingsScreen(
                                     modifier = Modifier.weight(1f).clip(CircleShape).clickable { onSelectNavLabelMode(lm) }
                                 ) {
                                     Box(modifier = Modifier.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                                        Text(lm.label, style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(tr(lm.labelEs, lm.labelEn), style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("${"Width"}: ${(themeSettings.navBarWidthFraction * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            com.stiksound.studio.ui.theme.StudioTipBox(tooltip = "Reset width") {
+                            Text("${tr("Ancho", "Width")}: ${(themeSettings.navBarWidthFraction * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            com.stiksound.studio.ui.theme.StudioTipBox(tooltip = tr("Restaurar ancho", "Reset width")) {
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1880,8 +1917,8 @@ fun SettingsScreen(
                         }
                         Slider(value = themeSettings.navBarWidthFraction, onValueChange = onChangeNavWidth, valueRange = 0.68f..0.96f)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("${"Height"}: ${themeSettings.navBarHeightDp.toInt()} dp", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            com.stiksound.studio.ui.theme.StudioTipBox(tooltip = "Reset height") {
+                            Text("${tr("Altura", "Height")}: ${themeSettings.navBarHeightDp.toInt()} dp", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            com.stiksound.studio.ui.theme.StudioTipBox(tooltip = tr("Restaurar altura", "Reset height")) {
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1895,8 +1932,8 @@ fun SettingsScreen(
                         }
                         Slider(value = themeSettings.navBarHeightDp, onValueChange = onChangeNavHeight, valueRange = 48f..74f)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("${"Opacity"}: ${(themeSettings.navBarAlpha * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            com.stiksound.studio.ui.theme.StudioTipBox(tooltip = "Reset opacity") {
+                            Text("${tr("Opacidad", "Opacity")}: ${(themeSettings.navBarAlpha * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            com.stiksound.studio.ui.theme.StudioTipBox(tooltip = tr("Restaurar opacidad", "Reset opacity")) {
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1918,7 +1955,7 @@ fun SettingsScreen(
 
         // Grupo Metadatos EXIF & Idioma
         item {
-            Text("EXIF METADATA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+            Text(tr("METADATOS EXIF", "EXIF METADATA"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1926,20 +1963,20 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = packName, onValueChange = { packName = it }, label = { Text("Pack") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = author, onValueChange = { author = it }, label = { Text("Author") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = emojis, onValueChange = { emojis = it }, label = { Text("Emojis (optional)") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = packName, onValueChange = { packName = it }, label = { Text(tr("Paquete", "Pack")) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = author, onValueChange = { author = it }, label = { Text(tr("Autor", "Author")) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = emojis, onValueChange = { emojis = it }, label = { Text(tr("Emojis (opcional)", "Emojis (optional)")) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
                     Button(shape = CircleShape, modifier = Modifier.fillMaxWidth(), onClick = { onUpdateMetadata(StickerMetadata(packName, author, emojis)) }) {
-                        Text("Save metadata")
+                        Text(tr("Guardar metadatos", "Save metadata"))
                     }
 
                 }
             }
         }
 
-        // Motor de Stickers v2 (Simple-Sticker completo: apaga Engine v1 y activa Simple-Sticker)
+        // Motor de Stickers v2 (Simple-Sticker completo: apaga Motor v1 y activa Simple-Sticker)
         item {
-            Text("STICKER ENGINE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+            Text(tr("MOTOR DE STICKERS", "STICKER ENGINE"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1949,16 +1986,16 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Engine v2 in My Chat", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text("Disables Engine v1 and runs full Simple-Sticker engine", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("Motor v2 en Mi Chat", "Motor v2 in My Chat"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(tr("Apaga Motor v1 y usa Simple-Sticker completo (reglas y límites originales)", "Disables Motor v1 and runs full Simple-Sticker engine"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = themeSettings.useMotorV2App, onCheckedChange = onToggleMotorV2App)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Engine v2 in Bot", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text("Restarts Bot using only Simple-Sticker (!s / !sp)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("Motor v2 en el Bot", "Motor v2 in Bot"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(tr("Reinicia el Bot usando únicamente Simple-Sticker (!s / !sp)", "Restarts Bot using only Simple-Sticker (!s / !sp)"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = themeSettings.useMotorV2Bot, onCheckedChange = onToggleMotorV2Bot)
                     }
@@ -1980,7 +2017,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Engine logs (v14.5)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(tr("Registros del motor (v14.5)", "Engine logs (v14.5)"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Icon(if (showLogs) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
                     }
                     AnimatedVisibility(visible = showLogs, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
@@ -1995,22 +2032,22 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Refresh, null, Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Refresh", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                Text(tr("Actualizar", "Refresh"), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                             }
                             FilledTonalButton(
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 onClick = {
-                                    clipMgr.setText(androidx.compose.ui.text.AnnotatedString(logsText.ifBlank { "No logs." }))
+                                    clipMgr.setText(androidx.compose.ui.text.AnnotatedString(logsText.ifBlank { "Sin registros." }))
                                     copiedLogs = true
                                 }
                             ) {
                                 Icon(if (copiedLogs) Icons.Rounded.Check else Icons.Rounded.ContentCopy, null, Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (copiedLogs) "Copied" else "Copy", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                Text(if (copiedLogs) tr("Copiado", "Copied") else tr("Copiar", "Copy"), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                             }
                             TextButton(onClick = { copiedLogs = false; onClearLogs() }) {
-                                Text("Clear", style = MaterialTheme.typography.labelSmall)
+                                Text(tr("Limpiar", "Clear"), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                         Surface(
@@ -2026,7 +2063,7 @@ fun SettingsScreen(
                                     .padding(12.dp)
                             ) {
                                 Text(
-                                    text = logsText.ifBlank { "No logs." },
+                                    text = logsText.ifBlank { tr("Sin registros.", "No logs.") },
                                     color = Color(0xFFD6E2F0),
                                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                                     style = MaterialTheme.typography.labelSmall,
@@ -2044,7 +2081,7 @@ fun SettingsScreen(
     if (showTransitionDialog) {
         AlertDialog(
             onDismissRequest = { showTransitionDialog = false },
-            title = { Text("Tab animation") },
+            title = { Text(tr("Animación de pestañas", "Tab animation")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     com.stiksound.studio.ui.theme.TabTransitionStyle.entries.forEach { st ->
@@ -2065,13 +2102,13 @@ fun SettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        st.label,
+                                        tr(st.labelEs, st.labelEn),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        st.desc,
+                                        tr(st.descEs, st.descEn),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (active) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -2084,7 +2121,7 @@ fun SettingsScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showTransitionDialog = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { showTransitionDialog = false }) { Text(tr("Cerrar", "Close")) } }
         )
     }
 }

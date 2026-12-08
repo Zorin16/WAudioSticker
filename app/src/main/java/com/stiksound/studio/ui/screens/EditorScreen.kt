@@ -61,16 +61,17 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.stiksound.studio.engine.*
 import kotlinx.coroutines.launch
+import com.stiksound.studio.ui.theme.tr
 import kotlinx.coroutines.delay
 import java.io.File
 
-private enum class EditorTool(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    CROP("Crop", Icons.Rounded.Crop),
-    ROTATE("Rotate", Icons.Rounded.RotateRight),
-    BG("Bg", Icons.Rounded.AutoFixHigh),
-    BORDER("Border", Icons.Rounded.BorderOuter),
-    TEXT("Text", Icons.Rounded.Title),
-    FILTERS("Filters", Icons.Rounded.Tune)
+private enum class EditorTool(val labelEs: String, val labelEn: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    CROP("Recorte", "Crop", Icons.Rounded.Crop),
+    ROTATE("Rotar", "Rotate", Icons.Rounded.RotateRight),
+    BG("Fondo", "Bg", Icons.Rounded.AutoFixHigh),
+    BORDER("Borde", "Border", Icons.Rounded.BorderOuter),
+    TEXT("Texto", "Text", Icons.Rounded.Title),
+    FILTERS("Filtros", "Filters", Icons.Rounded.Tune)
 }
 
 private val textSwatches = listOf(
@@ -232,8 +233,8 @@ fun EditorScreen(
                             text = when (loadedMedia?.kind) {
                                 MediaKind.VIDEO -> "Video"
                                 MediaKind.GIF -> "GIF"
-                                MediaKind.IMAGE -> "Image"
-                                null -> "Open"
+                                MediaKind.IMAGE -> tr("Imagen", "Image")
+                                null -> tr("Abrir", "Open")
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface
@@ -243,12 +244,12 @@ fun EditorScreen(
                 }
                 DropdownMenu(expanded = showSourceMenu, onDismissRequest = { showSourceMenu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Gallery (Photo / Video)") },
+                        text = { Text(tr("Galería (Foto / Video)", "Gallery (Photo / Video)")) },
                         leadingIcon = { Icon(Icons.Rounded.PermMedia, null) },
                         onClick = { showSourceMenu = false; onPickMedia() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Search GIF (Tenor)") },
+                        text = { Text(tr("Buscar GIF (Tenor)", "Search GIF (Tenor)")) },
                         leadingIcon = { Icon(Icons.Rounded.Gif, null) },
                         onClick = { showSourceMenu = false; showGifDialog = true }
                     )
@@ -256,7 +257,7 @@ fun EditorScreen(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                com.stiksound.studio.ui.theme.StudioTipBox(tooltip = "Grid Mode (2×2 / 2×1 / 1×2)") {
+                com.stiksound.studio.ui.theme.StudioTipBox(tooltip = tr("Modo Grid (2×2 / 2×1 / 1×2)", "Grid Mode (2×2 / 2×1 / 1×2)")) {
                     Surface(
                         shape = CircleShape,
                         color = if (config.grid2x2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -276,7 +277,7 @@ fun EditorScreen(
                     }
                 }
                 if (loadedMedia != null) {
-                    com.stiksound.studio.ui.theme.StudioTipBox(tooltip = "Clear sticker") {
+                    com.stiksound.studio.ui.theme.StudioTipBox(tooltip = tr("Borrar sticker", "Clear sticker")) {
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -290,7 +291,7 @@ fun EditorScreen(
                     }
                 }
                 if (loadedMedia != null) {
-                    com.stiksound.studio.ui.theme.StudioTipBox(tooltip = "Undo") {
+                    com.stiksound.studio.ui.theme.StudioTipBox(tooltip = tr("Deshacer", "Undo")) {
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -300,14 +301,14 @@ fun EditorScreen(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Rounded.Undo,
-                                    contentDescription = "Undo",
+                                    contentDescription = tr("Deshacer", "Undo"),
                                     modifier = Modifier.size(18.dp),
                                     tint = if (canUndo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                                 )
                             }
                         }
                     }
-                    com.stiksound.studio.ui.theme.StudioTipBox(tooltip = "Redo") {
+                    com.stiksound.studio.ui.theme.StudioTipBox(tooltip = tr("Rehacer", "Redo")) {
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -317,7 +318,7 @@ fun EditorScreen(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Rounded.Redo,
-                                    contentDescription = "Redo",
+                                    contentDescription = tr("Rehacer", "Redo"),
                                     modifier = Modifier.size(18.dp),
                                     tint = if (canRedo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                                 )
@@ -325,7 +326,7 @@ fun EditorScreen(
                         }
                     }
                 }
-                com.stiksound.studio.ui.theme.StudioTipBox(tooltip = "Save to Library") {
+                com.stiksound.studio.ui.theme.StudioTipBox(tooltip = tr("Guardar en Biblioteca", "Save to Library")) {
                     Surface(
                         shape = CircleShape,
                         color = if (loadedMedia != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -334,7 +335,7 @@ fun EditorScreen(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Rounded.Check,
-                                contentDescription = "Save",
+                                contentDescription = tr("Guardar", "Save"),
                                 modifier = Modifier.size(20.dp),
                                 tint = if (loadedMedia != null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                             )
@@ -361,7 +362,7 @@ fun EditorScreen(
                                 onVideoAudioModeChange(m)
                                 if (m == VideoAudioMode.REPLACE) onOpenAudioTab()
                             },
-                            label = { Text(m.label, maxLines = 1) }
+                            label = { Text(tr(m.labelEs, m.labelEn), maxLines = 1) }
                         )
                     }
                 }
@@ -376,7 +377,7 @@ fun EditorScreen(
                                 Modifier.size(16.dp)
                             )
                         },
-                        label = { Text(attachedAudio?.name?.take(18) ?: "Add audio", maxLines = 1) }
+                        label = { Text(attachedAudio?.name?.take(18) ?: tr("Agregar audio", "Add audio"), maxLines = 1) }
                     )
                     if (attachedAudio != null && attachedAudio.exists()) {
                         FilledTonalIconButton(
@@ -410,7 +411,7 @@ fun EditorScreen(
                         ) {
                             Icon(
                                 if (isAudioPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                contentDescription = "Play audio",
+                                contentDescription = tr("Reproducir audio", "Play audio"),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -426,7 +427,7 @@ fun EditorScreen(
                 ) {
                     Icon(Icons.Rounded.Send, null, Modifier.size(15.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text("Send", style = MaterialTheme.typography.labelMedium)
+                    Text(tr("Enviar", "Send"), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -837,9 +838,9 @@ fun EditorScreen(
                     ) {
                         Icon(Icons.Rounded.PermMedia, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.height(10.dp))
-                        Text("Open image, video or GIF", style = MaterialTheme.typography.titleMedium)
+                        Text(tr("Abrí imagen, video o GIF", "Open image, video or GIF"), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Pinch to zoom and drag to frame",
+                            tr("Pellizcá para zoom y arrastrá para encuadrar", "Pinch to zoom and drag to frame"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1047,8 +1048,8 @@ fun EditorScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("Tools", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                        Text(activeTool.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(tr("Herramientas", "Tools"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text(tr(activeTool.labelEs, activeTool.labelEn), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                     Icon(if (showToolsPanel) Icons.Rounded.ExpandMore else Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -1072,7 +1073,7 @@ fun EditorScreen(
                                                 color = if (act) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                                                 modifier = Modifier.clip(CircleShape).clickable { onConfigChange(config.copy(gridLayout = lay)) }
                                             ) {
-                                                Text(lay.label, style = MaterialTheme.typography.labelSmall, color = if (act) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
+                                                Text(lay.labelEs, style = MaterialTheme.typography.labelSmall, color = if (act) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
                                             }
                                         }
                                         item {
@@ -1090,7 +1091,7 @@ fun EditorScreen(
                                                 }
                                             ) {
                                                 Text(
-                                                    "Free",
+                                                    tr("Libre", "Free"),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (config.gridFitInside) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -1145,13 +1146,13 @@ fun EditorScreen(
                                             FilterChip(
                                                 selected = config.cropMode == mode,
                                                 onClick = { onConfigChange(config.copy(cropMode = mode)) },
-                                                label = { Text(mode.label) }
+                                                label = { Text(tr(mode.labelEs, mode.labelEn)) }
                                             )
                                         }
                                     }
                                     if (config.cropMode != CropMode.CIRCLE) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text("Corners", style = MaterialTheme.typography.labelLarge)
+                                            Text(tr("Esquinas", "Corners"), style = MaterialTheme.typography.labelLarge)
                                             Slider(
                                                 value = config.cornerRadiusFraction,
                                                 onValueChange = { onConfigChange(config.copy(cornerRadiusFraction = it)) },
@@ -1209,7 +1210,7 @@ fun EditorScreen(
                                                     }
                                                 }
                                             },
-                                            label = { Text(fill.label) }
+                                            label = { Text(tr(fill.labelEs, fill.labelEn)) }
                                         )
                                     }
                                     if (config.backgroundFill == BackgroundFill.SOLID) {
@@ -1221,7 +1222,7 @@ fun EditorScreen(
                                             ) {
                                                 Box(Modifier.size(14.dp).clip(CircleShape).background(Color(config.backgroundColor)).border(1.dp, Color.White, CircleShape))
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("Pick color", style = MaterialTheme.typography.labelSmall)
+                                                Text(tr("Elegir color", "Pick color"), style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
                                     }
@@ -1234,7 +1235,7 @@ fun EditorScreen(
                                             ) {
                                                 Box(Modifier.size(width = 22.dp, height = 14.dp).clip(RoundedCornerShape(6.dp)).background(buildComposeGradientBrush(config.gradientStops, config.gradientDirection)))
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("Edit gradient", style = MaterialTheme.typography.labelSmall)
+                                                Text(tr("Editar degradado", "Edit gradient"), style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
                                     }
@@ -1248,7 +1249,7 @@ fun EditorScreen(
                                         FilterChip(
                                             selected = config.outlineStyle == st,
                                             onClick = { onConfigChange(config.copy(outlineStyle = st)) },
-                                            label = { Text(st.label) }
+                                            label = { Text(tr(st.labelEs, st.labelEn)) }
                                         )
                                     }
                                 }
@@ -1273,20 +1274,20 @@ fun EditorScreen(
                                         ) {
                                             Box(Modifier.size(14.dp).clip(CircleShape).background(Color(config.outlineColor)).border(1.dp, Color.White, CircleShape))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Color picker", style = MaterialTheme.typography.labelSmall)
+                                            Text(tr("Selector de color", "Color picker"), style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
                                 }
                 if (config.outlineStyle != OutlineStyle.NONE) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Opacity", style = MaterialTheme.typography.labelSmall)
+                                        Text(tr("Opacidad", "Opacity"), style = MaterialTheme.typography.labelSmall)
                                         Slider(
                                             modifier = Modifier.weight(1f).height(22.dp),
                                             value = config.outlineAlpha,
                                             onValueChange = { onConfigChange(config.copy(outlineAlpha = it)) },
                                             valueRange = 0.1f..1f
                                         )
-                                        Text("Width", style = MaterialTheme.typography.labelSmall)
+                                        Text(tr("Grosor", "Width"), style = MaterialTheme.typography.labelSmall)
                                         Slider(
                                             modifier = Modifier.weight(1f).height(22.dp),
                                             value = config.outlineWidthPx,
@@ -1303,19 +1304,19 @@ fun EditorScreen(
                                     OutlinedTextField(
                                         value = config.overlayText,
                                         onValueChange = { onConfigChange(config.copy(overlayText = it)) },
-                                        placeholder = { Text("Draggable text...") },
+                                        placeholder = { Text(tr("Texto arrastrable...", "Draggable text...")) },
                                         singleLine = true,
                                         modifier = Modifier.weight(1f)
                                     )
                                     FilterChip(
                                         selected = config.textBgPill,
                                         onClick = { onConfigChange(config.copy(textBgPill = !config.textBgPill)) },
-                                        label = { Text("Bg") }
+                                        label = { Text(tr("Fondo", "Bg")) }
                                     )
                                     FilterChip(
                                         selected = config.curvedText,
                                         onClick = { onConfigChange(config.copy(curvedText = !config.curvedText)) },
-                                        label = { Text("Arc") }
+                                        label = { Text(tr("Curvo", "Arc")) }
                                     )
                                 }
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1323,7 +1324,7 @@ fun EditorScreen(
                                         AssistChip(
                                             onClick = onPickCustomFont,
                                             leadingIcon = { Icon(Icons.Rounded.FontDownload, null, Modifier.size(16.dp)) },
-                                            label = { Text(if (config.customFontPath != null) "Custom Font" else "+ Font .ttf") }
+                                            label = { Text(if (config.customFontPath != null) tr("Fuente OK", "Custom Font") else tr("+ Fuente .ttf", "+ Font .ttf")) }
                                         )
                                     }
                                     items(StickerFont.entries) { f ->
@@ -1341,7 +1342,7 @@ fun EditorScreen(
                                         ) {
                                             Box(Modifier.size(13.dp).clip(CircleShape).background(Color(config.textColor)).border(1.dp, Color.Gray, CircleShape))
                                             Spacer(Modifier.width(5.dp))
-                                            Text("Color", style = MaterialTheme.typography.labelSmall)
+                                            Text(tr("Color", "Color"), style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
                                     items(textSwatches) { swatch ->
@@ -1373,7 +1374,7 @@ fun EditorScreen(
                                     FilterChip(
                                         selected = config.filter == fp,
                                         onClick = { onConfigChange(config.copy(filter = fp)) },
-                                        label = { Text(fp.label) }
+                                        label = { Text(tr(fp.labelEs, fp.labelEn)) }
                                     )
                                 }
                             }
@@ -1399,12 +1400,12 @@ fun EditorScreen(
                         ) {
                             Icon(
                                 tool.icon,
-                                contentDescription = tool.label,
+                                contentDescription = tr(tool.labelEs, tool.labelEn),
                                 modifier = Modifier.size(18.dp),
                                 tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                tool.label,
+                                tr(tool.labelEs, tool.labelEn),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1425,9 +1426,9 @@ fun EditorScreen(
             else -> config.textColor
         }
         val dlgTitle = when (cTarget) {
-            "bg" -> "Background color"
-            "border" -> "Outline color"
-            else -> "Text color"
+            "bg" -> tr("Color de fondo", "Background color")
+            "border" -> tr("Color de borde", "Outline color")
+            else -> tr("Color de texto", "Text color")
         }
         ColorStudioPickerDialog(
             title = dlgTitle,
@@ -1478,8 +1479,8 @@ fun EditorScreen(
         var downloadingId by remember { mutableStateOf<String?>(null) }
         val gifGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
         val gifScope = rememberCoroutineScope()
-        val noGifFoundMsg = "No GIFs found. Try another keyword."
-        val trendingLbl = "Trending"
+        val noGifFoundMsg = tr("No se encontraron GIFs. Probá otra palabra.", "No GIFs found. Try another keyword.")
+        val trendingLbl = tr("Tendencias", "Trending")
 
         fun runSearch(q: String) {
             gifScope.launch {
@@ -1550,7 +1551,7 @@ fun EditorScreen(
                             }
                             Column {
                                 Text("Tenor GIFs", style = MaterialTheme.typography.titleMedium)
-                                Text("Tap a GIF to load in Editor", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(tr("Tocá un GIF para abrirlo en el Editor", "Tap a GIF to load in Editor"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Surface(
@@ -1564,7 +1565,7 @@ fun EditorScreen(
                         OutlinedTextField(
                             value = gifQuery,
                             onValueChange = { gifQuery = it },
-                            placeholder = { Text("Search Tenor...") },
+                            placeholder = { Text(tr("Buscar en Tenor...", "Search Tenor...")) },
                             singleLine = true,
                             shape = CircleShape,
                             modifier = Modifier.weight(1f)
