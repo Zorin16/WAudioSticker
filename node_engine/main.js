@@ -498,7 +498,7 @@ async function initWhatsApp(phoneForPairing) {
           }
 
           if (caption === '!commands' || caption === '!help') {
-            const helpText = '*WAudioSticker Bot — Commands*\n\n• *!s* / *!sticker* → Photo, video or GIF to sticker\n• *!sp* / *!parts* → Split a video into 10s sticker parts\n• *!sp mute* → Split a video into muted 10s parts\n• *!sa* → Image + audio sticker\n• *!mute* → Animated sticker without audio\n• *!sc* → Circle sticker\n• *!hd* / *!video* → Document video back as a normal video, original quality and FPS\n• *!ping* → Bot status\n• *!commands* → Show this command list\n\n⚠️ *Tip:* Send videos as *documents* to avoid WhatsApp compression and keep the original quality.';
+            const helpText = '*WAudioSticker Bot — Commands*\n\n• *!s* / *!sticker* → Photo, video or GIF to sticker\n• *!sp* / *!parts* → Split a video into 10s sticker parts\n• *!sp mute* → Split a video into muted 10s parts\n• *!sa* → Image + audio sticker\n• *!mute* → Animated sticker without audio\n• *!sc* → Circle sticker\n• *!hd* / *!video* → Document video back as a normal video, original quality and FPS\n• *!hd1080* → Same, but 2K/4K shrunk to 1080p60 (faster upload, WhatsApp HD)\n• *!ping* → Bot status\n• *!commands* → Show this command list\n\n⚠️ *Tip:* Send videos as *documents* to avoid WhatsApp compression and keep the original quality.';
             const r = await sock.sendMessage(remoteJid, { text: helpText }, { quoted: m });
             trackBotSent(r);
             continue;
@@ -509,7 +509,7 @@ async function initWhatsApp(phoneForPairing) {
             continue;
           }
 
-          const cmdList = ['!sp', '!parts', '!series', '!s', '/s', '!sticker', '!sa', '!sc', '!mute', '!hd', '!video'];
+          const cmdList = ['!sp', '!parts', '!series', '!s', '/s', '!sticker', '!sa', '!sc', '!mute', '!hd1080', '!1080', '!hd', '!video'];
           const matchedCmd = cmdList.find((c) => caption === c || caption.startsWith(c + ' '));
           if (!matchedCmd) continue;
 
@@ -566,7 +566,8 @@ async function initWhatsApp(phoneForPairing) {
           }
 
           // Flujo !hd / !video: devuelve el video ORIGINAL como mensaje de video, sin recodificar.
-          if (matchedCmd === '!hd' || matchedCmd === '!video') {
+          if (matchedCmd === '!hd' || matchedCmd === '!video' || matchedCmd === '!hd1080' || matchedCmd === '!1080') {
+            const downscale1080 = matchedCmd === '!hd1080' || matchedCmd === '!1080';
             if (!selectedMediaMessage || selectedMediaInfo?.kind !== 'video') {
               const r = await sock.sendMessage(remoteJid, {
                 text: 'Send or reply to a *video* sent as a *document* with !hd to get it back as a normal video in original quality.'
@@ -599,7 +600,7 @@ async function initWhatsApp(phoneForPairing) {
             try {
               const ack = await sock.sendMessage(remoteJid, {
                 text: docPart
-                  ? '⏳ Preparing your video in original quality...'
+                  ? (downscale1080 ? '⏳ Preparing your video at 1080p60...' : '⏳ Preparing your video in original quality...')
                   : '⏳ Preparing the video... ⚠️ You sent it as a regular video, so WhatsApp already compressed it. Send it as a *document* for original quality.'
               }, { quoted: m });
               trackBotSent(ack);
@@ -609,7 +610,7 @@ async function initWhatsApp(phoneForPairing) {
               await streamPipeline(dlStream, fs.createWriteStream(tmpHdIn));
               if (fs.statSync(tmpHdIn).size > HD_MAX_BYTES) throw new Error('file is over 1 GB');
 
-              const prep = await callLocalMediaWorker('/prepare-hd-video', { inputPath: tmpHdIn }, 30 * 60 * 1000);
+              const prep = await callLocalMediaWorker('/prepare-hd-video', { inputPath: tmpHdIn, downscale1080 }, 30 * 60 * 1000);
               if (prep.plan === 'unsupported') {
                 const isDv = prep.videoMime === 'video/dolby-vision';
                 const r = await sock.sendMessage(remoteJid, {
