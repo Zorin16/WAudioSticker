@@ -128,7 +128,7 @@ object StickerProcessTracker {
 }
 
 
-/** Controlador cooperativo de cancelación real para conversiones de la App (Engine v1 y Engine v2). */
+/** Controlador cooperativo de cancelación real para conversiones de la App (Motor v1 y Motor v2). */
 object StickerCancelController {
     private val activeJob = java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.Job?>(null)
     private val cancelledFlag = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -151,7 +151,7 @@ object StickerCancelController {
 
     fun checkCancelled(isBot: Boolean = false) {
         if (!isBot && cancelledFlag.get()) {
-            throw kotlinx.coroutines.CancellationException("Processing cancelled by user")
+            throw kotlinx.coroutines.CancellationException("Procesamiento cancelado por el usuario")
         }
     }
 
@@ -163,7 +163,7 @@ object StickerCancelController {
         cancelledFlag.set(true)
         runCatching { com.arthenica.ffmpegkit.FFmpegKit.cancel() }
         val job = activeJob.getAndSet(null)
-        runCatching { job?.cancel(kotlinx.coroutines.CancellationException("Cancelled by user")) }
+        runCatching { job?.cancel(kotlinx.coroutines.CancellationException("Cancelado por el usuario")) }
         val dirs = tempDirs.toList()
         tempDirs.clear()
         if (dirs.isNotEmpty()) {

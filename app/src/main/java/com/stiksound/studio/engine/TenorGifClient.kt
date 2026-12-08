@@ -73,7 +73,7 @@ object TenorGifClient {
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", UA)
-            .header("Accept-Language", "en-US,en;q=0.9")
+            .header("Accept-Language", "es-AR,es;q=0.9,en;q=0.8")
             .get()
             .build()
         return runCatching {
@@ -149,10 +149,10 @@ object TenorGifClient {
             .get()
             .build()
         client.newCall(req).execute().use { res ->
-            if (!res.isSuccessful) error("Could not download the GIF (${res.code})")
+            if (!res.isSuccessful) error("No se pudo descargar el GIF (${res.code})")
             res.body?.byteStream()?.use { input ->
                 out.outputStream().use { output -> input.copyTo(output) }
-            } ?: error("Empty response from Tenor")
+            } ?: error("Respuesta vacía de Tenor")
         }
         out
     }

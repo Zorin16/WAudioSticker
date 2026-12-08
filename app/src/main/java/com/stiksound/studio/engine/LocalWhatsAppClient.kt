@@ -19,7 +19,7 @@ data class EngineStatus(
     val botModeEnabled: Boolean = false,
     val botHandledCount: Int = 0,
     val linked: Boolean = false,
-    val label: String = "Server stopped"
+    val label: String = "Servidor detenido"
 )
 
 object AppLogger {
@@ -49,7 +49,7 @@ object AppLogger {
         }
     }
     fun error(tag: String, message: String, error: Throwable) {
-        log(tag, "$message | ${error.javaClass.simpleName}: ${error.message ?: "no message"}\n${error.stackTraceToString().take(2200)}")
+        log(tag, "$message | ${error.javaClass.simpleName}: ${error.message ?: "sin mensaje"}\n${error.stackTraceToString().take(2200)}")
     }
     fun dump(): String = synchronized(entries) { entries.joinToString("\n") }
     fun clear() = synchronized(entries) { entries.clear() }
@@ -82,7 +82,7 @@ class LocalWhatsAppClient {
         }.getOrDefault("")
         buildString {
             appendLine("=== APP LOGS ===")
-            appendLine(appLogs.ifBlank { "(no events)" })
+            appendLine(appLogs.ifBlank { "(sin eventos)" })
             if (botWorkerLogs.isNotBlank()) {
                 appendLine()
                 appendLine("=== BOT WORKER LOGS (:node_engine) ===")
@@ -90,7 +90,7 @@ class LocalWhatsAppClient {
             }
             appendLine()
             appendLine("=== NODE ENGINE LOGS ===")
-            appendLine((httpLogs.ifBlank { fileLogs }).ifBlank { "(no engine events)" })
+            appendLine((httpLogs.ifBlank { fileLogs }).ifBlank { "(sin eventos del motor)" })
         }
     }
 
@@ -110,15 +110,15 @@ class LocalWhatsAppClient {
                     botHandledCount = json.optInt("botHandledCount", 0),
                     linked = linked,
                     label = when {
-                        connected -> "Online · WhatsApp connected"
-                        linked -> "Online · Linked session, reconnecting"
-                        code != null -> "Online · Code ready"
-                        else -> "Online and running · Not linked"
+                        connected -> "Online · WhatsApp conectado"
+                        linked -> "Online · Sesión vinculada, reconectando"
+                        code != null -> "Online · Código listo"
+                        else -> "Online y funcionando · Sin vincular"
                     }
                 )
             }
         }.getOrElse {
-            EngineStatus(running = false, connected = false, pairingCode = null, label = "Server stopped (offline)")
+            EngineStatus(running = false, connected = false, pairingCode = null, label = "Servidor detenido (Offline)")
         }
     }
 
@@ -144,10 +144,18 @@ class LocalWhatsAppClient {
         client.newCall(req).execute().use { resp ->
             val raw = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) throw IllegalStateException(raw)
-            "Signal session repaired"
+            "Sesión Signal reparada"
         }
     }
 
+    suspend fun setBotLanguage(languageCode: String) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("language", if (languageCode.lowercase() == "en") "en" else "es").toString()
+        val req = Request.Builder().url("$baseUrl/bot-language").post(body.toRequestBody(jsonMedia)).build()
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IllegalStateException(raw)
+        }
+    }
 
     suspend fun unlinkNumber(): Boolean = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("$baseUrl/unlink").post("{}".toRequestBody(jsonMedia)).build()
@@ -167,7 +175,7 @@ class LocalWhatsAppClient {
             val raw = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) throw IllegalStateException(raw)
             val json = JSONObject(raw)
-            if (json.isNull("pairingCode")) "Connecting..." else json.optString("pairingCode", "Connecting...")
+            if (json.isNull("pairingCode")) "Conectando..." else json.optString("pairingCode", "Conectando...")
         }
     }
 
@@ -184,13 +192,13 @@ class LocalWhatsAppClient {
             targetJid.contains("@") -> targetJid
             else -> "${targetJid.filter { it.isDigit() }}@s.whatsapp.net"
         }
-        require(webpFile.exists() && webpFile.length() > 0L) { "The WebP file does not exist or is empty." }
+        require(webpFile.exists() && webpFile.length() > 0L) { "El archivo WebP no existe o está vacío." }
         val audio = audioFile?.takeIf { it.exists() && it.length() > 0L }
         val safeDuration = durationSec.coerceIn(0.5f, 10f)
         val webpBytes = webpFile.length()
         val audioBytes = audio?.length() ?: 0L
-        AppLogger.log("SEND_START", "Destination=$normalized; WebP=${webpBytes}B; Opus=${audioBytes}B; anim=$isAnimated; duration=${"%.2f".format(safeDuration)}s; multipart=stream")
-        StickerProcessTracker.update("Sending to WhatsApp", "Preparing transfer · ${(webpBytes + audioBytes) / 1024} KiB", 0.88f)
+        AppLogger.log("SEND_START", "Destino=$normalized; WebP=${webpBytes}B; Opus=${audioBytes}B; anim=$isAnimated; duración=${"%.2f".format(safeDuration)}s; multipart=stream")
+        StickerProcessTracker.update("Enviando a WhatsApp", "Preparando transferencia · ${(webpBytes + audioBytes) / 1024} KiB", 0.88f)
         try {
             val metadata = JSONObject().apply {
                 put("jid", normalized)
@@ -211,16 +219,16 @@ class LocalWhatsAppClient {
                 val elapsedRequest = System.currentTimeMillis() - requestStarted
                 if (!resp.isSuccessful) {
                     AppLogger.log("SEND_HTTP_ERROR", "HTTP ${resp.code}; ${elapsedRequest}ms; response=${raw.take(1200)}")
-                    throw IllegalStateException("WhatsApp rejected the send (HTTP ${resp.code}): ${raw.take(500)}")
+                    throw IllegalStateException("WhatsApp rechazó el envío (HTTP ${resp.code}): ${raw.take(500)}")
                 }
                 val totalMs = System.currentTimeMillis() - startedAt
                 AppLogger.log("SEND_DONE", "OK -> $normalized; HTTP=${elapsedRequest}ms; total=${totalMs}ms; WebP=${webpBytes}B; Opus=${audioBytes}B; response=${raw.take(220)}")
-                StickerProcessTracker.complete("Sticker sent", "WhatsApp · ${totalMs} ms · ${(webpBytes + audioBytes) / 1024} KiB")
+                StickerProcessTracker.complete("Sticker enviado", "WhatsApp · ${totalMs} ms · ${(webpBytes + audioBytes) / 1024} KiB")
                 "OK"
             }
         } catch (error: Throwable) {
-            AppLogger.error("SEND_ERROR", "Send failed to $normalized after ${System.currentTimeMillis() - startedAt}ms", error)
-            StickerProcessTracker.fail("Could not send the sticker", error.message ?: "Connection error")
+            AppLogger.error("SEND_ERROR", "Falló el envío a $normalized tras ${System.currentTimeMillis() - startedAt}ms", error)
+            StickerProcessTracker.fail("No se pudo enviar el sticker", error.message ?: "Error de conexión")
             throw error
         }
     }

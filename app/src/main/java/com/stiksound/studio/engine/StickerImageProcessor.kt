@@ -13,16 +13,16 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-enum class MediaKind(val label: String) {
-    IMAGE("Image"),
-    GIF("GIF"),
-    VIDEO("Video")
+enum class MediaKind(val labelEs: String, val labelEn: String) {
+    IMAGE("Imagen", "Image"),
+    GIF("GIF", "GIF"),
+    VIDEO("Video", "Video")
 }
 
-enum class VideoAudioMode(val label: String) {
-    ORIGINAL("Video audio"),
-    REPLACE("Other audio"),
-    MUTE("Muted")
+enum class VideoAudioMode(val labelEs: String, val labelEn: String) {
+    ORIGINAL("Audio del video", "Video audio"),
+    REPLACE("Otro audio", "Other audio"),
+    MUTE("Sin audio", "Muted")
 }
 
 data class LoadedMedia(
@@ -32,22 +32,22 @@ data class LoadedMedia(
     val durationMs: Long = 0L
 )
 
-enum class CropMode(val label: String) {
-    SQUARE("1:1"),
-    CIRCLE("Circle"),
-    FREE("Free")
+enum class CropMode(val labelEs: String, val labelEn: String) {
+    SQUARE("1:1", "1:1"),
+    CIRCLE("Circular", "Circle"),
+    FREE("Libre", "Free")
 }
 
-enum class GridLayoutMode(val label: String, val cols: Int, val rows: Int) {
-    GRID_2X2("2×2 (4)", 2, 2),
-    GRID_2X1("2×1 Wide", 2, 1),
-    GRID_1X2("1×2 Tall", 1, 2)
+enum class GridLayoutMode(val labelEs: String, val labelEn: String, val cols: Int, val rows: Int) {
+    GRID_2X2("2×2 (4)", "2×2 (4)", 2, 2),
+    GRID_2X1("2×1 Horiz", "2×1 Wide", 2, 1),
+    GRID_1X2("1×2 Vert", "1×2 Tall", 1, 2)
 }
 
-enum class GridAudioMode(val label: String) {
-    FIRST_ONLY("#1 Only"),
-    ALL_TILES("All tiles"),
-    MUTE("Muted")
+enum class GridAudioMode(val labelEs: String, val labelEn: String) {
+    FIRST_ONLY("Solo #1", "#1 Only"),
+    ALL_TILES("En todos", "All tiles"),
+    MUTE("Sin audio", "Muted")
 }
 
 data class GridTileAdjust(
@@ -56,36 +56,36 @@ data class GridTileAdjust(
     val offsetY: Float = 0f
 )
 
-enum class OutlineStyle(val label: String) {
-    NONE("None"),
-    WHITE("White"),
-    BLACK("Black"),
-    COLOR("Color")
+enum class OutlineStyle(val labelEs: String, val labelEn: String) {
+    NONE("Sin borde", "None"),
+    WHITE("Blanco", "White"),
+    BLACK("Negro", "Black"),
+    COLOR("Color", "Color")
 }
 
-enum class FilterPreset(val label: String) {
-    NORMAL("Original"),
-    BW("B&W"),
-    SEPIA("Sepia"),
-    PIXEL("Pixel"),
-    INVERT("Invert"),
-    MEME("Meme")
+enum class FilterPreset(val labelEs: String, val labelEn: String) {
+    NORMAL("Original", "Original"),
+    BW("B&N", "B&W"),
+    SEPIA("Sepia", "Sepia"),
+    PIXEL("Pixel", "Pixel"),
+    INVERT("Invertir", "Invert"),
+    MEME("Meme", "Meme")
 }
 
 data class GradientStop(val color: Int, val position: Float)
 
-enum class GradientDirection(val label: String, val angleDeg: Float, val isRadial: Boolean = false) {
-    HORIZONTAL("Horizontal", 0f, false),
-    VERTICAL("Vertical", 90f, false),
-    DIAGONAL_TL_BR("Diagonal ↘", 45f, false),
-    DIAGONAL_BL_TR("Diagonal ↗", 315f, false),
-    RADIAL("Radial", 0f, true)
+enum class GradientDirection(val labelEs: String, val labelEn: String, val angleDeg: Float, val isRadial: Boolean = false) {
+    HORIZONTAL("Horizontal", "Horizontal", 0f, false),
+    VERTICAL("Vertical", "Vertical", 90f, false),
+    DIAGONAL_TL_BR("Diagonal ↘", "Diagonal ↘", 45f, false),
+    DIAGONAL_BL_TR("Diagonal ↗", "Diagonal ↗", 315f, false),
+    RADIAL("Radial", "Radial", 0f, true)
 }
 
-enum class BackgroundFill(val label: String) {
-    TRANSPARENT("Transparent"),
-    SOLID("Solid"),
-    GRADIENT("Gradient")
+enum class BackgroundFill(val labelEs: String, val labelEn: String) {
+    TRANSPARENT("Transparente", "Transparent"),
+    SOLID("Color", "Solid"),
+    GRADIENT("Degradado", "Gradient")
 }
 
 enum class StickerFont(val label: String) {
@@ -388,7 +388,7 @@ object StickerImageProcessor {
     /**
      * Renderiza el mosaico Grid Studio (2x2, 2x1 panorámico o 1x2 vertical) con soporte de:
      * - Encuadre Llenar (Cover) o Encajar (Fit) para videos horizontales sin recortar
-     * - Probe individual de región (zoom + pan X/Y) por cada cuadrante (#1..#4)
+     * - Ajuste individual de región (zoom + pan X/Y) por cada cuadrante (#1..#4)
      * - Compensación de separación (gap), esquinas y borde por sticker
      */
     suspend fun renderGrid2x2Tiles(source: Bitmap, cfg: StickerEditConfig): List<Bitmap> = withContext(Dispatchers.Default) {
