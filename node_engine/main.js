@@ -91,6 +91,7 @@ let state = {
   // Persisted: if the user left the bot enabled, it stays enabled when the engine restarts.
   botModeEnabled: savedSettings.botModeEnabled === true,
   botHandledCount: 0,
+  hdInProgress: false,
   linked: false,
   lastDisconnectCode: null,
   lastConnectedAt: null
@@ -583,10 +584,18 @@ async function initWhatsApp(phoneForPairing) {
               trackBotSent(r);
               continue;
             }
+            if (state.hdInProgress) {
+              const r = await sock.sendMessage(remoteJid, {
+                text: '⏳ An !hd video is still uploading. Large videos can take a long time on a slow connection — please wait for it to arrive before sending another.'
+              }, { quoted: m });
+              trackBotSent(r);
+              continue;
+            }
             const { downloadMediaMessage } = await loadBaileys();
             const tmpHdIn = path.join(APP_TMP, `bot_hd_in_${Date.now()}${botMediaExtension(selectedMediaInfo)}`);
             let hdOut = null;
             let hdThumb = null;
+            state.hdInProgress = true;
             try {
               const ack = await sock.sendMessage(remoteJid, {
                 text: docPart
@@ -619,10 +628,21 @@ async function initWhatsApp(phoneForPairing) {
               if (Number(prep.width) > 0 && Number(prep.height) > 0) { content.width = Number(prep.width); content.height = Number(prep.height); }
               if (Number(prep.durationSec) > 0) content.seconds = Math.round(Number(prep.durationSec));
               if (hdThumb && fs.existsSync(hdThumb)) content.jpegThumbnail = fs.readFileSync(hdThumb);
-              const sent = await sock.sendMessage(remoteJid, content, { quoted: m });
+              const hdSizeKiB = Math.round(fs.statSync(hdOut).size / 1024);
+              const uploadStartedAt = Date.now();
+              logEngine(`[BOT] !hd uploading ${hdSizeKiB} KiB to ${remoteJid} (large files can take many minutes on a slow connection)`);
+              const uploadProgress = setInterval(() => {
+                logEngine(`[BOT] !hd still uploading ${hdSizeKiB} KiB (${Math.round((Date.now() - uploadStartedAt) / 1000)}s elapsed)`);
+              }, 30000);
+              let sent;
+              try {
+                sent = await sock.sendMessage(remoteJid, content, { quoted: m });
+              } finally {
+                clearInterval(uploadProgress);
+              }
               trackBotSent(sent);
               state.botHandledCount++;
-              logEngine(`[BOT] !hd video sent to ${remoteJid} (${Math.round(fs.statSync(hdOut).size / 1024)} KiB)`);
+              logEngine(`[BOT] !hd video sent to ${remoteJid} (${hdSizeKiB} KiB, upload took ${Math.round((Date.now() - uploadStartedAt) / 1000)}s)`);
             } catch (hdErr) {
               logEngine('[BOT] !hd error: ' + (hdErr && hdErr.message ? hdErr.message : String(hdErr)));
               try {
@@ -630,6 +650,7 @@ async function initWhatsApp(phoneForPairing) {
                 trackBotSent(r);
               } catch (_) {}
             } finally {
+              state.hdInProgress = false;
               for (const f of [tmpHdIn, hdOut, hdThumb]) {
                 try { if (f && fs.existsSync(f)) fs.unlinkSync(f); } catch (_) {}
               }
