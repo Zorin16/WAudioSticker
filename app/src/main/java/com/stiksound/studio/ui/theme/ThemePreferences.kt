@@ -8,11 +8,11 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-enum class AppThemeMode(val labelEs: String, val labelEn: String, val subEs: String, val subEn: String) {
-    SYSTEM("Automático (Sistema)", "System Default", "Sigue el tema claro u oscuro del teléfono", "Matches your phone light or dark mode"),
-    LIGHT("Blanco", "Light", "Estilo claro limpio tipo iOS", "Clean iOS-style light mode"),
-    DARK("Oscuro", "Dark", "Gris oscuro elevado", "Elevated dark grey"),
-    AMOLED("Oscuro AMOLED", "AMOLED Dark", "Negro puro #000000", "Pure #000000 black")
+enum class AppThemeMode(val label: String, val sub: String) {
+    SYSTEM("System Default", "Matches your phone light or dark mode"),
+    LIGHT("Light", "Clean iOS-style light mode"),
+    DARK("Dark", "Elevated dark grey"),
+    AMOLED("AMOLED Dark", "Pure #000000 black")
 }
 
 enum class AccentPreset(val label: String, val colorHex: Long) {
@@ -24,27 +24,20 @@ enum class AccentPreset(val label: String, val colorHex: Long) {
     ORANGE("Amber", 0xFFFF9F0A)
 }
 
-enum class FloatingBarLabelMode(val labelEs: String, val labelEn: String) {
-    ICONS_ONLY("Solo íconos", "Icons only"),
-    ICONS_AND_TEXT("Íconos y texto", "Icons & text")
+enum class FloatingBarLabelMode(val label: String) {
+    ICONS_ONLY("Icons only"),
+    ICONS_AND_TEXT("Icons & text")
 }
 
 enum class TabTransitionStyle(
-    val labelEs: String,
-    val labelEn: String,
-    val descEs: String,
-    val descEn: String
+    val label: String,
+    val desc: String
 ) {
-    PARALLAX_DEPTH("Profundidad", "Depth", "Paralaje horizontal con profundidad suave", "Horizontal parallax with subtle depth"),
-    LIQUID_ZOOM("Líquido", "Liquid", "Zoom elástico ligado a la cápsula flotante", "Elastic zoom synced with the floating pill"),
-    PERSPECTIVE_3D("3D", "3D", "Giro sutil de cámara 3D acelerado por GPU", "Subtle GPU-accelerated 3D camera glide"),
-    ELEVATION_LIFT("Elevación", "Lift", "Despliegue vertical minimalista y liviano", "Minimalist lightweight vertical lift"),
-    NONE("Ninguna", "None", "Cambio instantáneo sin transición", "Instant switch with no transition")
-}
-
-enum class AppLanguage(val code: String, val label: String) {
-    ES("es", "Español"),
-    EN("en", "English")
+    PARALLAX_DEPTH("Depth", "Horizontal parallax with subtle depth"),
+    LIQUID_ZOOM("Liquid", "Elastic zoom synced with the floating pill"),
+    PERSPECTIVE_3D("3D", "Subtle GPU-accelerated 3D camera glide"),
+    ELEVATION_LIFT("Lift", "Minimalist lightweight vertical lift"),
+    NONE("None", "Instant switch with no transition")
 }
 
 data class StickerMetadata(
@@ -58,7 +51,6 @@ data class ThemeSettings(
     val accent: AccentPreset = AccentPreset.IOS_BLUE,
     val material3Expressive: Boolean = true,
     val dynamicColor: Boolean = false,
-    val language: AppLanguage = AppLanguage.ES,
     val sendToSelfChat: Boolean = true,
     val floatingNavBar: Boolean = true,
     val navLabelMode: FloatingBarLabelMode = FloatingBarLabelMode.ICONS_ONLY,
@@ -78,7 +70,6 @@ class ThemePreferencesRepository(private val context: Context) {
     private val KEY_ACCENT = stringPreferencesKey("accent_preset")
     private val KEY_EXPRESSIVE = booleanPreferencesKey("m3_expressive")
     private val KEY_DYNAMIC = booleanPreferencesKey("dynamic_color")
-    private val KEY_LANG = stringPreferencesKey("app_language")
     private val KEY_PACK_NAME = stringPreferencesKey("sticker_pack_name")
     private val KEY_AUTHOR = stringPreferencesKey("sticker_author")
     private val KEY_EMOJIS = stringPreferencesKey("sticker_emojis")
@@ -95,13 +86,11 @@ class ThemePreferencesRepository(private val context: Context) {
     val settingsFlow: Flow<ThemeSettings> = context.themeDataStore.data.map { prefs ->
         val mode = runCatching { AppThemeMode.valueOf(prefs[KEY_MODE] ?: AppThemeMode.SYSTEM.name) }.getOrDefault(AppThemeMode.SYSTEM)
         val accent = runCatching { AccentPreset.valueOf(prefs[KEY_ACCENT] ?: AccentPreset.IOS_BLUE.name) }.getOrDefault(AccentPreset.IOS_BLUE)
-        val lang = runCatching { AppLanguage.valueOf(prefs[KEY_LANG] ?: AppLanguage.ES.name) }.getOrDefault(AppLanguage.ES)
         ThemeSettings(
             mode = mode,
             accent = accent,
             material3Expressive = prefs[KEY_EXPRESSIVE] ?: true,
             dynamicColor = prefs[KEY_DYNAMIC] ?: false,
-            language = lang,
             sendToSelfChat = prefs[KEY_SELF_CHAT] ?: true,
             floatingNavBar = prefs[KEY_FLOATING_NAV] ?: true,
             navLabelMode = runCatching { FloatingBarLabelMode.valueOf(prefs[KEY_NAV_LABEL] ?: FloatingBarLabelMode.ICONS_ONLY.name) }.getOrDefault(FloatingBarLabelMode.ICONS_ONLY),
@@ -123,7 +112,6 @@ class ThemePreferencesRepository(private val context: Context) {
     suspend fun setAccent(accent: AccentPreset) { context.themeDataStore.edit { it[KEY_ACCENT] = accent.name } }
     suspend fun setExpressiveEnabled(enabled: Boolean) { context.themeDataStore.edit { it[KEY_EXPRESSIVE] = enabled } }
     suspend fun setDynamicColor(enabled: Boolean) { context.themeDataStore.edit { it[KEY_DYNAMIC] = enabled } }
-    suspend fun setLanguage(lang: AppLanguage) { context.themeDataStore.edit { it[KEY_LANG] = lang.name } }
     suspend fun setSendToSelfChat(enabled: Boolean) { context.themeDataStore.edit { it[KEY_SELF_CHAT] = enabled } }
     suspend fun setFloatingNavBar(enabled: Boolean) { context.themeDataStore.edit { it[KEY_FLOATING_NAV] = enabled } }
     suspend fun setNavLabelMode(m: FloatingBarLabelMode) { context.themeDataStore.edit { it[KEY_NAV_LABEL] = m.name } }

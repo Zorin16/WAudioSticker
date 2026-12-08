@@ -16,11 +16,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 val LocalExpressiveEnabled = staticCompositionLocalOf { true }
-val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ES }
-
-@Composable
-fun tr(es: String, en: String): String = if (LocalAppLanguage.current == AppLanguage.EN) en else es
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudioTipBox(
@@ -181,8 +176,7 @@ fun StikSoundTheme(
     val finalScheme = if (settings.mode == AppThemeMode.AMOLED) baseScheme.toAmoled() else baseScheme
 
     CompositionLocalProvider(
-        LocalExpressiveEnabled provides settings.material3Expressive,
-        LocalAppLanguage provides settings.language
+        LocalExpressiveEnabled provides settings.material3Expressive
     ) {
         MaterialTheme(
             colorScheme = finalScheme,
