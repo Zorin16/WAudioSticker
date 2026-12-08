@@ -1647,6 +1647,7 @@ fun WhatsAppScreen(
                         "!mute" to "Muted video",
                         "!sc" to "Circle sticker",
                         "!hd" to "Original-quality video",
+                        "!hd1080" to "2K/4K shrunk to 1080p60",
                         "!ping" to "Bot status",
                         "!commands" to "Command list"
                     )
