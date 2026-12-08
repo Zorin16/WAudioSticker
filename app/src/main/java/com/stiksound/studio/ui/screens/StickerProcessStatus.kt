@@ -30,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.stiksound.studio.R
 import com.stiksound.studio.engine.StickerProcessUiState
-import com.stiksound.studio.ui.theme.tr
 import kotlinx.coroutines.delay
 
 @Composable
@@ -112,7 +111,7 @@ fun StickerProcessStatusCard(
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
-                            text = state.title.ifBlank { tr("Procesando", "Processing") },
+                            text = state.title.ifBlank { "Processing" },
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -143,12 +142,12 @@ fun StickerProcessStatusCard(
                             ) {
                                 Icon(
                                     Icons.Rounded.Close,
-                                    contentDescription = tr("Cancelar", "Cancel"),
+                                    contentDescription = "Cancel",
                                     tint = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    tr("Cancelar", "Cancel"),
+                                    "Cancel",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onErrorContainer
@@ -167,7 +166,7 @@ fun StickerProcessStatusCard(
                         IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                             Icon(
                                 Icons.Rounded.Close,
-                                contentDescription = tr("Cerrar", "Close"),
+                                contentDescription = "Close",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
