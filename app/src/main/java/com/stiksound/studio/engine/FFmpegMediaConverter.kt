@@ -153,7 +153,7 @@ object FFmpegMediaConverter {
     /**
      * Renderiza los JPEG decodificados a una secuencia PNG 512x512 en disco.
      * Solo mantiene hasta tres bitmaps en memoria; gridTileIndex permite renderizar
-     * una pieza del Grid sin conservar los otros mosaicos.
+     * una pieza del Grid sin conservar los otros tiles.
      */
     private suspend fun renderJpegsToPngSequence(
         jpegFiles: List<File>,
@@ -195,7 +195,7 @@ object FFmpegMediaConverter {
                     try {
                         FileOutputStream(file).use { stream ->
                             if (!bitmap.compress(tempFormat, 100, stream)) {
-                                throw IllegalStateException("No se pudo guardar un fotograma temporal lossless.")
+                                throw IllegalStateException("Could not save a temporary lossless frame.")
                             }
                         }
                         outputFiles.add(file)
@@ -206,7 +206,7 @@ object FFmpegMediaConverter {
             }
         }
         if (outputFiles.isEmpty()) {
-            throw IllegalStateException("No se pudieron renderizar los fotogramas del sticker.")
+            throw IllegalStateException("Could not render the sticker frames.")
         }
         return outputFiles
     }
@@ -246,7 +246,7 @@ object FFmpegMediaConverter {
 
     /**
      * Compresión inter-frame real mediante libwebp_anim. A diferencia del ensamblado
-     * manual, FFmpeg calcula rectángulos diferenciales entre fotogramas.
+     * manual, FFmpeg calcula rectángulos diferenciales entre frames.
      */
     /** Codifica PNG mediante libwebp_anim y conserva los rectángulos delta del encoder. */
     private fun encodePngSequenceWithLibWebpAnim(
@@ -289,7 +289,7 @@ object FFmpegMediaConverter {
         val session = runCatching { FFmpegKit.executeWithArguments(args) }.getOrNull() ?: return null
         if (!ReturnCode.isSuccess(session.returnCode) || !outputFile.exists() || outputFile.length() < 2048L) {
             val detail = session.output.orEmpty().lineSequence().filter { it.contains("error", true) || it.contains("webp", true) }.toList().takeLast(2).joinToString(" | ").take(220)
-            AppLogger.log("WEBP_FFMPEG", "Encoder falló: rc=${session.returnCode}; $detail")
+            AppLogger.log("WEBP_FFMPEG", "Encoder failed: rc=${session.returnCode}; $detail")
             outputFile.delete()
             return null
         }
@@ -334,7 +334,7 @@ object FFmpegMediaConverter {
                 output.contains("libwebp_anim", ignoreCase = true) &&
                 !output.contains("not recognized", ignoreCase = true)
             cachedLibWebpAnimSupport = supported
-            AppLogger.log("WEBP_CAP", "libwebp_anim=${if (supported) "disponible" else "no disponible"}; probe=${System.currentTimeMillis() - started}ms; rc=${session?.returnCode}; detalle=${output.lineSequence().filter { it.contains("webp", true) || it.contains("error", true) }.take(2).joinToString(" | ").take(180)}")
+            AppLogger.log("WEBP_CAP", "libwebp_anim=${if (supported) "available" else "not available"}; probe=${System.currentTimeMillis() - started}ms; rc=${session?.returnCode}; detail=${output.lineSequence().filter { it.contains("webp", true) || it.contains("error", true) }.take(2).joinToString(" | ").take(180)}")
             return supported
         }
     }
@@ -357,7 +357,7 @@ object FFmpegMediaConverter {
             } finally {
                 bitmaps.forEach { runCatching { it.recycle() } }
             }
-            StickerProcessTracker.update("Comprimiendo sticker", "Fotogramas ${minOf((batchIndex + 1) * 8, pngFiles.size)}/${pngFiles.size}")
+            StickerProcessTracker.update("Compressing sticker", "Frames ${minOf((batchIndex + 1) * 8, pngFiles.size)}/${pngFiles.size}")
         }
         return result
     }
@@ -427,10 +427,10 @@ object FFmpegMediaConverter {
         }
         val output = ByteArrayOutputStream()
         if (!bitmap.compress(format, quality.coerceIn(1, 100), output)) {
-            throw IllegalStateException("Android no pudo comprimir un fotograma WebP (${bitmap.width}x${bitmap.height}).")
+            throw IllegalStateException("Android could not compress a WebP frame (${bitmap.width}x${bitmap.height}).")
         }
         val payload = extractFramePayloadFromWebp(output.toByteArray())
-        if (payload.isEmpty()) throw IllegalStateException("El fotograma WebP no contiene subchunks ALPH/VP8 válidos.")
+        if (payload.isEmpty()) throw IllegalStateException("The WebP frame does not contain valid ALPH/VP8 subchunks.")
         return payload
     }
 
@@ -486,7 +486,7 @@ object FFmpegMediaConverter {
         author: String,
         emojis: String
     ): ByteArray {
-        require(frames.isNotEmpty()) { "No hay fotogramas WebP diferenciales." }
+        require(frames.isNotEmpty()) { "No hay frames WebP diferenciales." }
         val body = ByteArrayOutputStream()
         val canvasSize = StickerImageProcessor.STICKER_SIZE
         val vp8xPayload = byteArrayOf(0x1A.toByte(), 0x00.toByte(), 0x00.toByte(), 0x00.toByte()) +
@@ -525,7 +525,7 @@ object FFmpegMediaConverter {
 
     /**
      * Calcula movimiento a baja resolución antes del render. La medición es barata y permite
-     * reservar más fotogramas para la acción y menos para tramos casi estáticos.
+     * reservar más frames para la acción y menos para tramos casi estáticos.
      */
     private suspend fun calculateFrameMotionScores(frameFiles: List<File>): List<Float> = withContext(Dispatchers.Default) {
         val scores = FloatArray(frameFiles.size)
@@ -536,7 +536,7 @@ object FFmpegMediaConverter {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             val bitmap = BitmapFactory.decodeFile(file.absolutePath, options)
-                ?: throw IllegalStateException("No se pudo analizar movimiento en ${file.name}.")
+                ?: throw IllegalStateException("Could not analyze motion in ${file.name}.")
             try {
                 val pixels = IntArray(bitmap.width * bitmap.height)
                 bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
@@ -641,7 +641,7 @@ object FFmpegMediaConverter {
         )
     }
 
-    /** Reduce una selección temporal conservando y sumando las duraciones de los fotogramas omitidos. */
+    /** Reduce una selección temporal conservando y sumando las duraciones de los frames omitidos. */
     private fun selectUniformTimedFrames(
         source: MotionFrameSelection,
         durationMs: Int,
@@ -665,7 +665,7 @@ object FFmpegMediaConverter {
         )
     }
 
-    /** Estimación conservadora con muestras uniformes y fotogramas de mayor movimiento. */
+    /** Estimación conservadora con muestras uniformes y frames de mayor movimiento. */
     private suspend fun estimateDeltaWebpSize(
         selection: MotionFrameSelection,
         quality: Int,
@@ -737,9 +737,9 @@ object FFmpegMediaConverter {
         frameDurationsMs: List<Int>? = null,
         isBot: Boolean = false
     ): DeltaWebpAttempt = withContext(Dispatchers.Default) {
-        if (frameFiles.isEmpty()) throw IllegalStateException("No hay archivos de fotogramas para $logTag.")
+        if (frameFiles.isEmpty()) throw IllegalStateException("No frame files for $logTag.")
         if (frameDurationsMs != null && frameDurationsMs.size != frameFiles.size) {
-            throw IllegalArgumentException("La cantidad de duraciones no coincide con los fotogramas ($logTag).")
+            throw IllegalArgumentException("The number of durations does not match the frames ($logTag).")
         }
         val width = StickerImageProcessor.STICKER_SIZE
         val height = StickerImageProcessor.STICKER_SIZE
@@ -768,7 +768,7 @@ object FFmpegMediaConverter {
             val frameDurationMs = (nextEndMs - previousEndMs).coerceAtLeast(1)
             previousEndMs = nextEndMs
             val decoded = BitmapFactory.decodeFile(file.absolutePath)
-                ?: throw IllegalStateException("No se pudo abrir el fotograma temporal ${file.name}.")
+                ?: throw IllegalStateException("Could not open temporary frame ${file.name}.")
             val bitmap = normalizeDeltaBitmap(decoded, softDim)
             var retained = false
             try {
@@ -785,7 +785,7 @@ object FFmpegMediaConverter {
                         // No avanzamos el lienzo de referencia: los cambios pequeños se acumulan
                         // hasta superar el umbral y así no se pierden movimientos graduales.
                         flushPending()
-                        val last = frames.lastOrNull() ?: throw IllegalStateException("No existe fotograma base para prolongar la duración.")
+                        val last = frames.lastOrNull() ?: throw IllegalStateException("No base frame exists to extend the duration.")
                         last.durationMs += frameDurationMs
                     } else {
                         val patch = Bitmap.createBitmap(bitmap, bounds[0], bounds[1], bounds[2], bounds[3])
@@ -802,14 +802,14 @@ object FFmpegMediaConverter {
                 val fraction = (index + 1).toFloat() / frameFiles.size
                 StickerProcessTracker.update(
                     "Codificando sticker",
-                    "${index + 1}/${frameFiles.size} fotogramas",
+                    "${index + 1}/${frameFiles.size} frames",
                     (progressBase + fraction * 0.28f).coerceAtMost(0.94f),
                     isBot = isBot
                 )
             }
         }
         flushPending()
-        if (frames.isEmpty()) throw IllegalStateException("El encoder no generó fotogramas ANMF.")
+        if (frames.isEmpty()) throw IllegalStateException("The encoder did not generate ANMF frames.")
         val timeline = frames.sumOf { it.durationMs }
         if (timeline != durationMs) {
             val correction = durationMs - timeline
@@ -827,7 +827,7 @@ object FFmpegMediaConverter {
 
     /** Mismo algoritmo para Editor y cada tile del Grid. */
 
-    /** Encoder Motor v1: búsqueda binaria rápida (3-4 sondeos) + rescate garantizado <= 496 KiB. */
+    /** Encoder Engine v1: búsqueda binaria rápida (3-4 sondeos) + rescate garantizado <= 496 KiB. */
     private suspend fun encodeRenderedSequenceOptimized(
         pngFiles: List<File>,
         durationMs: Int,
@@ -843,7 +843,7 @@ object FFmpegMediaConverter {
         frameMotionScores: List<Float>? = null,
         isBot: Boolean = false
     ): OptimizedWebpResult {
-        if (pngFiles.isEmpty()) throw IllegalStateException("No hay fotogramas renderizados para codificar.")
+        if (pngFiles.isEmpty()) throw IllegalStateException("No rendered frames to encode.")
         val maxBytes = 496L * 1024L
         val sourceMotion = if (frameDurationsMs == null) {
             val uniformDurations = pngFiles.indices.map { i ->
@@ -853,7 +853,7 @@ object FFmpegMediaConverter {
             }
             MotionFrameSelection(pngFiles, uniformDurations, pngFiles.indices.toList(), List(pngFiles.size) { 0.02f })
         } else {
-            require(frameDurationsMs.size == pngFiles.size) { "Duraciones de fotogramas inválidas para $logTag." }
+            require(frameDurationsMs.size == pngFiles.size) { "Duraciones de frames inválidas para $logTag." }
             MotionFrameSelection(pngFiles, frameDurationsMs, pngFiles.indices.toList(), frameMotionScores?.take(pngFiles.size) ?: List(pngFiles.size) { 0.02f })
         }
         val sourceFps = (sourceMotion.files.size * 1000f / durationMs.coerceAtLeast(1)).roundToInt().coerceAtLeast(1)
@@ -883,8 +883,8 @@ object FFmpegMediaConverter {
             val fps = p.fps.coerceAtMost(sourceFps)
             val selection = if (fps >= sourceFps) sourceMotion else selectUniformTimedFrames(sourceMotion, durationMs, fps)
             val estimate = estimateDeltaWebpSize(selection, p.quality, p.detail, p.threshold, 8)
-            AppLogger.log(logTag, "ESTIMATE_BIN #$probeNum (perfil ${mid + 1}/${profiles.size}): ~${estimate / 1024}KiB (${fps}fps q=${p.quality} ${p.detail}px)")
-            StickerProcessTracker.update("Optimizando", "Ajuste $probeNum/4 · ${fps} FPS", (progressBase + probeNum * 0.05f).coerceAtMost(0.68f), isBot = isBot)
+            AppLogger.log(logTag, "ESTIMATE_BIN #$probeNum (profile ${mid + 1}/${profiles.size}): ~${estimate / 1024}KiB (${fps}fps q=${p.quality} ${p.detail}px)")
+            StickerProcessTracker.update("Optimizing", "Probe $probeNum/4 · ${fps} FPS", (progressBase + probeNum * 0.05f).coerceAtMost(0.68f), isBot = isBot)
             if (estimate <= (maxBytes * 0.90f).toLong()) {
                 chosenIndex = mid
                 hi = mid - 1
@@ -892,7 +892,7 @@ object FFmpegMediaConverter {
                 lo = mid + 1
             }
         }
-        AppLogger.log(logTag, "ESTIMATE_DONE: ${System.currentTimeMillis() - estimateStarted}ms ($probeNum sondeos); perfil=${chosenIndex + 1}/${profiles.size}")
+        AppLogger.log(logTag, "ESTIMATE_DONE: ${System.currentTimeMillis() - estimateStarted}ms ($probeNum probes); profile=${chosenIndex + 1}/${profiles.size}")
 
         var currentIdx = chosenIndex
         var pass = 0
@@ -915,7 +915,7 @@ object FFmpegMediaConverter {
             )
             val size = result.bytes.size.toLong()
             val effectiveFps = result.frameCount * 1000f / durationMs.coerceAtLeast(1)
-            AppLogger.log(logTag, "ANMF_FULL #$pass (perfil ${currentIdx + 1}): ${size / 1024}KiB; ANMF=${result.frameCount}; ${"%.1f".format(effectiveFps)}fps; ${System.currentTimeMillis() - started}ms")
+            AppLogger.log(logTag, "ANMF_FULL #$pass (profile ${currentIdx + 1}): ${size / 1024}KiB; ANMF=${result.frameCount}; ${"%.1f".format(effectiveFps)}fps; ${System.currentTimeMillis() - started}ms")
             if (size in 1..maxBytes) {
                 outputFile.writeBytes(result.bytes)
                 return OptimizedWebpResult(outputFile, result.frameCount, effectiveFps, "ANMF delta q${profile.quality} ${profile.detail}px")
@@ -936,7 +936,7 @@ object FFmpegMediaConverter {
             AppLogger.log(logTag, "ANMF_RESCUE OK: ${outputFile.length() / 1024}KiB (${rescue.frameCount} ANMF @ ${"%.1f".format(eff)}fps)")
             return OptimizedWebpResult(outputFile, rescue.frameCount, eff, "ANMF rescue")
         }
-        throw IllegalStateException("No se pudo comprimir $logTag por debajo de 500 KiB (último=${rescue.bytes.size / 1024}KiB).")
+        throw IllegalStateException("Could not compress $logTag below 500 KiB (last=${rescue.bytes.size / 1024}KiB).")
     }
 
     /**
@@ -1021,17 +1021,17 @@ object FFmpegMediaConverter {
         StickerCancelController.checkCancelled(isBotJob)
         val workDir = File(context.cacheDir, "anim_fast_${System.currentTimeMillis()}").apply { mkdirs() }
         if (!isBotJob) StickerCancelController.registerTempDir(workDir)
-        StickerProcessTracker.start("Creando sticker", "${"%.1f".format(duration)} s", 0.04f, isBot = isBotJob)
+        StickerProcessTracker.start("Creating sticker", "${"%.1f".format(duration)} s", 0.04f, isBot = isBotJob)
         AppLogger.log("MEDIA_START", "Video->WebP: duration=${"%.3f".format(duration)}s, start=${"%.3f".format(startSec)}s, GIF=$isGif, edited=${editConfig.overlayText.isNotBlank() || editConfig.filter != FilterPreset.NORMAL || editConfig.rotationDeg != 0f}")
         try {
             val copyStarted = System.currentTimeMillis()
             val directFile = if (mediaUri.scheme == "file") mediaUri.path?.let { File(it) }?.takeIf { it.exists() } else null
             val inputFile = directFile ?: File(workDir, if (isGif) "input.gif" else "input.mp4").also { dst ->
                 context.contentResolver.openInputStream(mediaUri)?.use { input -> dst.outputStream().use { output -> input.copyTo(output) } }
-                    ?: throw IllegalStateException("No se pudo leer el video/GIF seleccionado.")
+                    ?: throw IllegalStateException("Could not read the selected video/GIF.")
             }
-            AppLogger.log("MEDIA_INPUT", "Archivo listo: ${inputFile.length()}B; copia=${System.currentTimeMillis() - copyStarted}ms; ext=${inputFile.extension}")
-            StickerProcessTracker.update("Decodificando", "${"%.1f".format(duration)} s", 0.12f, isBot = isBotJob)
+            AppLogger.log("MEDIA_INPUT", "File ready: ${inputFile.length()}B; copy=${System.currentTimeMillis() - copyStarted}ms; ext=${inputFile.extension}")
+            StickerProcessTracker.update("Decoding", "${"%.1f".format(duration)} s", 0.12f, isBot = isBotJob)
 
             val isPlainVideo = !isGif &&
                 editConfig.cropMode == CropMode.SQUARE &&
@@ -1065,28 +1065,28 @@ object FFmpegMediaConverter {
                         "-c:v", "libwebp_anim", "-lossless", "0", "-compression_level", "2", "-q:v", quality.toString(),
                         "-loop", "0", "-preset", "default", "-threads", "2", "-an", "-vsync", "cfr", candidate.absolutePath))
                     val attemptStarted = System.currentTimeMillis()
-                    StickerProcessTracker.update("Codificando animación", "Modo rápido · $fps FPS · intento ${idx + 1}/2", 0.24f + idx * 0.09f)
+                    StickerProcessTracker.update("Encoding animation", "Fast mode · $fps FPS · attempt ${idx + 1}/2", 0.24f + idx * 0.09f)
                     val session = FFmpegKit.executeWithArguments(args.toTypedArray())
                     if (ReturnCode.isSuccess(session.returnCode) && candidate.exists() && candidate.length() > 2048L) {
                         candidate.writeBytes(retimeAnimatedWebpExact(candidate.readBytes(), totalDurationMs))
                         StickerImageProcessor.attachWhatsAppExif(candidate, packName, author, emojis)
-                        AppLogger.log("WEBP_DIRECT", "Intento ${idx + 1}: ${candidate.length()}B en ${System.currentTimeMillis() - attemptStarted}ms ($fps FPS, q=$quality)")
+                        AppLogger.log("WEBP_DIRECT", "Attempt ${idx + 1}: ${candidate.length()}B in ${System.currentTimeMillis() - attemptStarted}ms ($fps FPS, q=$quality)")
                         if (candidate.length() <= 500L * 1024L) {
                             candidate.copyTo(outFile, overwrite = true)
                             val elapsed = (System.currentTimeMillis() - startedAt) / 1000.0
-                            AppLogger.log("WEBP_DONE", "Directo OK: ${outFile.length()}B, $fps FPS, ${"%.2f".format(duration)}s, ${"%.2f".format(elapsed)}s total")
-                            StickerProcessTracker.complete("Sticker creado", "${outFile.length() / 1024} KiB · $fps FPS · ${"%.2f".format(duration)} s")
+                            AppLogger.log("WEBP_DONE", "Direct OK: ${outFile.length()}B, $fps FPS, ${"%.2f".format(duration)}s, ${"%.2f".format(elapsed)}s total")
+                            StickerProcessTracker.complete("Sticker created", "${outFile.length() / 1024} KiB · $fps FPS · ${"%.2f".format(duration)} s")
                             return@withContext outFile
                         }
                     } else {
-                        AppLogger.log("WEBP_DIRECT", "Intento ${idx + 1} falló: rc=${session.returnCode}; ${session.output.orEmpty().takeLast(180)}")
+                        AppLogger.log("WEBP_DIRECT", "Attempt ${idx + 1} failed: rc=${session.returnCode}; ${session.output.orEmpty().takeLast(180)}")
                     }
                 }
-                AppLogger.log("WEBP_DIRECT", "La ruta directa no alcanzó el límite; se continúa con renderizado común.")
+                AppLogger.log("WEBP_DIRECT", "The direct route did not reach the limit; continuing with normal rendering.")
             } else if (!codecAvailable) {
-                AppLogger.log("WEBP_DIRECT", "Ruta directa omitida: libwebp_anim no está disponible en el FFmpegKit de este APK.")
+                AppLogger.log("WEBP_DIRECT", "Direct route skipped: libwebp_anim is not available in this APK’s FFmpegKit.")
             } else {
-                AppLogger.log("WEBP_DIRECT", "Ruta directa omitida: el clip contiene ediciones que requieren renderizado por fotograma.")
+                AppLogger.log("WEBP_DIRECT", "Direct route skipped: the clip contains edits that require frame rendering.")
             }
 
             val decodeStarted = System.currentTimeMillis()
@@ -1106,10 +1106,10 @@ object FFmpegMediaConverter {
             val jpegFiles = workDir.listFiles { file -> file.name.startsWith("src_") && file.name.endsWith(".jpg") }?.sortedBy { it.name }.orEmpty()
             val decodeMs = System.currentTimeMillis() - decodeStarted
             if (!ReturnCode.isSuccess(decSession.returnCode) || jpegFiles.isEmpty()) {
-                throw IllegalStateException("No se pudieron decodificar fotogramas (FFmpeg rc=${decSession.returnCode}; frames=${jpegFiles.size}).")
+                throw IllegalStateException("Could not decode frames (FFmpeg rc=${decSession.returnCode}; frames=${jpegFiles.size}).")
             }
-            AppLogger.log("MEDIA_DECODE", "Decodificación: ${jpegFiles.size} frames a $targetFps FPS en ${decodeMs}ms")
-            StickerProcessTracker.update("Analizando movimiento", "${jpegFiles.size} fotogramas", 0.24f, isBot = isBotJob)
+            AppLogger.log("MEDIA_DECODE", "Decoding: ${jpegFiles.size} frames at $targetFps FPS en ${decodeMs}ms")
+            StickerProcessTracker.update("Analyzing motion", "${jpegFiles.size} frames", 0.24f, isBot = isBotJob)
 
             val motionStarted = System.currentTimeMillis()
             val motionScores = calculateFrameMotionScores(jpegFiles)
@@ -1127,23 +1127,23 @@ object FFmpegMediaConverter {
                     "seleccion=${motionSelection.files.size}; fps-promedio=${"%.2f".format(motionSelection.files.size * 1000f / totalDurationMs)}; " +
                     "duración-variable=true; análisis=${System.currentTimeMillis() - motionStarted}ms"
             )
-            StickerProcessTracker.update("Preparando fotogramas", "${motionSelection.files.size} seleccionados", 0.30f, isBot = isBotJob)
+            StickerProcessTracker.update("Preparing frames", "${motionSelection.files.size} selected", 0.30f, isBot = isBotJob)
             val canSkipRender = isPlainVideo
             AppLogger.log("MEDIA_FAST_PATH", "plain=$isPlainVideo; skipRender=$canSkipRender")
 
             val renderStarted = System.currentTimeMillis()
             val frameFilesForEncoding: List<File> = if (canSkipRender) {
-                AppLogger.log("MEDIA_RENDER", "Atajo sin edición: se omite StickerImageProcessor; se reutilizan ${motionSelection.files.size} JPEG 512x512.")
+                AppLogger.log("MEDIA_RENDER", "No-edit shortcut: skipping StickerImageProcessor; reusing ${motionSelection.files.size} JPEG 512x512.")
                 motionSelection.files
             } else {
                 val renderDir = File(workDir, "rendered_frames")
                 renderJpegsToPngSequence(motionSelection.files, renderDir, editConfig).also { rendered ->
-                    if (rendered.isEmpty()) throw IllegalStateException("No se pudieron renderizar los fotogramas del sticker.")
+                    if (rendered.isEmpty()) throw IllegalStateException("Could not render the sticker frames.")
                 }
             }
             val frameBytes = frameFilesForEncoding.sumOf { it.length() }
-            AppLogger.log("MEDIA_RENDER", "Fotogramas listos: ${frameFilesForEncoding.size}/${jpegFiles.size}; temporales=${frameBytes / 1024} KiB; skipRender=$canSkipRender; tiempo=${System.currentTimeMillis() - renderStarted}ms")
-            StickerProcessTracker.update("Optimizando", "${frameFilesForEncoding.size} fotogramas", 0.44f, isBot = isBotJob)
+            AppLogger.log("MEDIA_RENDER", "Frames ready: ${frameFilesForEncoding.size}/${jpegFiles.size}; temporary=${frameBytes / 1024} KiB; skipRender=$canSkipRender; time=${System.currentTimeMillis() - renderStarted}ms")
+            StickerProcessTracker.update("Optimizing", "${frameFilesForEncoding.size} frames", 0.44f, isBot = isBotJob)
 
             val opaque = editConfig.cropMode == CropMode.SQUARE && editConfig.cornerRadiusFraction <= 0.01f && editConfig.outlineStyle == OutlineStyle.NONE
             val encodeStarted = System.currentTimeMillis()
@@ -1156,7 +1156,7 @@ object FFmpegMediaConverter {
             val elapsed = (System.currentTimeMillis() - startedAt) / 1000.0
             val totalEncode = System.currentTimeMillis() - encodeStarted
             AppLogger.log("WEBP_DONE", "OK ${outFile.length()}B (${outFile.length() / 1024} KiB), ${optimized.frameCount} frames @ ${"%.2f".format(optimized.fps)} FPS, ${"%.2f".format(duration)}s; encoder=${optimized.encoder}; encode=${totalEncode}ms; total=${"%.2f".format(elapsed)}s")
-            StickerProcessTracker.complete("Sticker listo", "${outFile.length() / 1024} KiB · ${"%.1f".format(optimized.fps)} FPS", isBot = isBotJob)
+            StickerProcessTracker.complete("Sticker ready", "${outFile.length() / 1024} KiB · ${"%.1f".format(optimized.fps)} FPS", isBot = isBotJob)
             outFile
         } catch (error: Throwable) {
             val detail = error.message ?: error.javaClass.simpleName
@@ -1165,7 +1165,7 @@ object FFmpegMediaConverter {
                 StickerProcessTracker.dismiss(isBot = isBotJob)
                 throw error
             }
-            StickerProcessTracker.fail("Error al crear sticker", detail, isBot = isBotJob)
+            StickerProcessTracker.fail("Error creating sticker", detail, isBot = isBotJob)
             throw error
         } finally {
             if (!isBotJob) StickerCancelController.unregisterTempDir(workDir)
@@ -1201,7 +1201,7 @@ object FFmpegMediaConverter {
                             val file = File(outputDirs[tileIndex], "r_${frameIndex.toString().padStart(4, '0')}.$tempExtension")
                             FileOutputStream(file).use { stream ->
                                 if (!bitmap.compress(tempFormat, 100, stream)) {
-                                    throw IllegalStateException("No se pudo guardar fotograma lossless de Grid ${tileIndex + 1}.")
+                                    throw IllegalStateException("Could not save lossless grid frame ${tileIndex + 1}.")
                                 }
                             }
                             outputs[tileIndex].add(file)
@@ -1210,12 +1210,12 @@ object FFmpegMediaConverter {
                 }
                 frameIndex++
             }
-            StickerProcessTracker.update("Preparando Grid", "Fotogramas procesados: $frameIndex/${jpegFiles.size}", 0.28f)
+            StickerProcessTracker.update("Preparing grid", "Frames processed: $frameIndex/${jpegFiles.size}", 0.28f)
         }
         outputs.map { it.toList() }
     }
 
-    /** Grid usa el mismo encoder optimizado; procesa los mosaicos en una sola pasada de render. */
+    /** Grid usa el mismo encoder optimizado; procesa los tiles en una sola pasada de render. */
     suspend fun convertVideoOrGifToGrid2x2WebP(
         context: Context,
         mediaUri: Uri,
@@ -1233,13 +1233,13 @@ object FFmpegMediaConverter {
         val targetFps = 20
         val workDir = File(context.cacheDir, "grid_fast_${System.currentTimeMillis()}").apply { mkdirs() }
         val outDir = File(context.filesDir, "stickers").apply { mkdirs() }
-        StickerProcessTracker.start("Creando Grid", "Preparando animación · ${"%.2f".format(duration)} s", 0.03f)
+        StickerProcessTracker.start("Creating grid", "Preparing animation · ${"%.2f".format(duration)} s", 0.03f)
         AppLogger.log("GRID_START", "Grid ${editConfig.gridLayout.cols}x${editConfig.gridLayout.rows}: ${"%.2f".format(duration)}s @ $targetFps FPS")
         try {
             val directFile = if (mediaUri.scheme == "file") mediaUri.path?.let { File(it) }?.takeIf { it.exists() } else null
             val inputFile = directFile ?: File(workDir, if (isGif) "input.gif" else "input.mp4").also { dst ->
                 context.contentResolver.openInputStream(mediaUri)?.use { input -> dst.outputStream().use { output -> input.copyTo(output) } }
-                    ?: throw IllegalStateException("No se pudo leer el video/GIF para Grid.")
+                    ?: throw IllegalStateException("Could not read the video/GIF for grid.")
             }
             val pattern = File(workDir, "grid_src_%04d.jpg").absolutePath
             val decArgs = mutableListOf("-y", "-hide_banner")
@@ -1255,23 +1255,23 @@ object FFmpegMediaConverter {
             val decSession = FFmpegKit.executeWithArguments(decArgs.toTypedArray())
             val jpegFiles = workDir.listFiles { file -> file.name.startsWith("grid_src_") && file.name.endsWith(".jpg") }?.sortedBy { it.name }.orEmpty()
             if (!ReturnCode.isSuccess(decSession.returnCode) || jpegFiles.isEmpty()) {
-                throw IllegalStateException("FFmpeg no pudo decodificar Grid (rc=${decSession.returnCode}; frames=${jpegFiles.size}).")
+                throw IllegalStateException("FFmpeg could not decode grid (rc=${decSession.returnCode}; frames=${jpegFiles.size}).")
             }
-            AppLogger.log("GRID_DECODE", "${jpegFiles.size} frames decodificados en ${System.currentTimeMillis() - decodeStarted}ms")
+            AppLogger.log("GRID_DECODE", "${jpegFiles.size} frames decodificados in ${System.currentTimeMillis() - decodeStarted}ms")
             val tileCount = (editConfig.gridLayout.cols * editConfig.gridLayout.rows).coerceIn(1, 4)
             val dirs = (0 until tileCount).map { File(workDir, "tile_${it + 1}") }
-            StickerProcessTracker.update("Renderizando Grid", "${jpegFiles.size} fotogramas · $tileCount mosaicos", 0.25f)
+            StickerProcessTracker.update("Rendering grid", "${jpegFiles.size} frames · $tileCount tiles", 0.25f)
             val renderStarted = System.currentTimeMillis()
             val sequences = renderJpegsToGridPngSequences(jpegFiles, dirs, editConfig)
-            AppLogger.log("GRID_RENDER", "$tileCount secuencias PNG en ${System.currentTimeMillis() - renderStarted}ms; frames=${sequences.map { it.size }}")
+            AppLogger.log("GRID_RENDER", "$tileCount secuencias PNG in ${System.currentTimeMillis() - renderStarted}ms; frames=${sequences.map { it.size }}")
             val results = ArrayList<File>(tileCount)
             for (tileIndex in 0 until tileCount) {
                 val pngs = sequences.getOrNull(tileIndex).orEmpty()
-                if (pngs.isEmpty()) throw IllegalStateException("Grid ${tileIndex + 1}: no se generaron fotogramas.")
+                if (pngs.isEmpty()) throw IllegalStateException("Grid ${tileIndex + 1}: no frames were generated.")
                 val finalFile = File(outDir, "grid_${System.currentTimeMillis()}_${tileIndex + 1}.webp")
                 val opaque = editConfig.gridGapFraction <= 0.001f && editConfig.outlineStyle == OutlineStyle.NONE
                 val progressBase = 0.40f + (tileIndex.toFloat() / tileCount) * 0.35f
-                StickerProcessTracker.update("Codificando Grid", "Mosaico ${tileIndex + 1}/$tileCount · ${pngs.size} frames", progressBase)
+                StickerProcessTracker.update("Encoding grid", "Tile ${tileIndex + 1}/$tileCount · ${pngs.size} frames", progressBase)
                 val encoded = encodeRenderedSequenceOptimized(
                     pngs, durationMs, workDir, finalFile, packName, author, emojis, opaque,
                     "GRID_${tileIndex + 1}", progressBase
@@ -1280,12 +1280,12 @@ object FFmpegMediaConverter {
                 AppLogger.log("GRID_WEBP", "Tile ${tileIndex + 1}/$tileCount OK: ${finalFile.length()}B, ${encoded.frameCount} frames @ ${"%.1f".format(encoded.fps)} FPS, encoder=${encoded.encoder}")
             }
             val elapsed = (System.currentTimeMillis() - startedAt) / 1000.0
-            AppLogger.log("GRID_DONE", "Grid OK: $tileCount stickers en ${"%.2f".format(elapsed)}s; ${durationMs}ms por sticker")
-            StickerProcessTracker.complete("Grid creado", "$tileCount stickers · ${"%.2f".format(duration)} s · 20 FPS objetivo")
+            AppLogger.log("GRID_DONE", "Grid OK: $tileCount stickers in ${"%.2f".format(elapsed)}s; ${durationMs}ms per sticker")
+            StickerProcessTracker.complete("Grid created", "$tileCount stickers · ${"%.2f".format(duration)} s · 20 FPS target")
             results
         } catch (error: Throwable) {
             AppLogger.log("GRID_ERROR", "${error.message} | ${error.stackTraceToString().take(1200)}")
-            StickerProcessTracker.fail("Falló la creación del Grid", error.message ?: error.javaClass.simpleName)
+            StickerProcessTracker.fail("Grid creation failed", error.message ?: error.javaClass.simpleName)
             throw error
         } finally {
             runCatching { workDir.deleteRecursively() }
@@ -1313,7 +1313,7 @@ object FFmpegMediaConverter {
         )
         val session = FFmpegKit.executeWithArguments(args)
         if (ReturnCode.isSuccess(session.returnCode) && outMp4.exists() && outMp4.length() > 1024L) {
-            AppLogger.log("GIF2MP4", "GIF convertido a MP4 24fps OK (${outMp4.length() / 1024} KB)")
+            AppLogger.log("GIF2MP4", "GIF converted to MP4 24fps OK (${outMp4.length() / 1024} KB)")
             outMp4
         } else {
             gifFile
@@ -1355,7 +1355,7 @@ object FFmpegMediaConverter {
             for ((idx, args) in attempts.withIndex()) {
                 val session = FFmpegKit.executeWithArguments(args)
                 if (ReturnCode.isSuccess(session.returnCode) && outFile.exists() && outFile.length() > 128L) {
-                    AppLogger.log("FFMPEG_SYNC", "Opus sync OK (modo ${idx + 1}, ${outFile.length() / 1024} KB, ${"%.2f".format(dur)}s)")
+                    AppLogger.log("FFMPEG_SYNC", "Opus sync OK (mode ${idx + 1}, ${outFile.length() / 1024} KB, ${"%.2f".format(dur)}s)")
                     return@withContext outFile
                 }
             }
@@ -1384,7 +1384,7 @@ object FFmpegMediaConverter {
         for ((idx, args) in attempts.withIndex()) {
             val session = FFmpegKit.executeWithArguments(args)
             if (ReturnCode.isSuccess(session.returnCode) && outFile.exists() && outFile.length() > 0L) {
-                AppLogger.log("FFMPEG", "Opus OK (modo ${idx + 1}, ${outFile.length() / 1024} KB)")
+                AppLogger.log("FFMPEG", "Opus OK (mode ${idx + 1}, ${outFile.length() / 1024} KB)")
                 return@withContext outFile
             }
         }

@@ -23,7 +23,7 @@ object SimpleStickerOpusEncoder {
             extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
         } ?: run {
             extractor.release()
-            error("El clip no tiene audio.")
+            error("The clip has no audio.")
         }
         extractor.selectTrack(track)
         val inFormat = extractor.getTrackFormat(track)

@@ -20,9 +20,9 @@ import java.net.ServerSocket
 import java.net.Socket
 
 /**
- * Micro-servidor local en 127.0.0.1:8788 para que el Bot Público (Node.js)
- * convierta imágenes a WebP 512x512 con EXIF y videos a WebP animado + Opus
- * usando el mismo motor rápido nativo de Android.
+ * Local micro-server on 127.0.0.1:8788 so the Public Bot (Node.js)
+ * converts images to 512x512 WebP with EXIF and videos to animated WebP + Opus
+ * using the same fast native Android engine.
  */
 object LocalBotMediaServer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -41,14 +41,14 @@ object LocalBotMediaServer {
                         bind(java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), 8788), 32)
                     }
                     serverSocket = ss
-                    AppLogger.log("BOT_WORKER", "Media worker activo en 127.0.0.1:8788 (proceso Foreground)")
+                    AppLogger.log("BOT_WORKER", "Media worker active on 127.0.0.1:8788 (foreground process)")
                     while (running && !ss.isClosed) {
                         val client = ss.accept()
                         launch { handleClient(appCtx, client) }
                     }
                 } catch (e: Throwable) {
                     if (!running) break
-                    AppLogger.log("BOT_WORKER", "Reintentando bind 127.0.0.1:8788: ${e.message}")
+                    AppLogger.log("BOT_WORKER", "Retrying bind 127.0.0.1:8788: ${e.message}")
                     kotlinx.coroutines.delay(500)
                 } finally {
                     runCatching { serverSocket?.close() }
@@ -65,15 +65,15 @@ object LocalBotMediaServer {
     }
 
     /**
-     * !hd: prepara un video recibido como documento para reenviarlo como mensaje de video MP4
-     * SIN perder calidad. Nunca recodifica el video:
-     * - MP4/M4V con H.264/HEVC + AAC (o sin audio) -> se devuelve el mismo archivo, byte por byte.
-     * - Otro contenedor (MKV/MOV/...) con H.264/HEVC -> remux con -c copy (y audio a AAC solo si no es AAC).
-     * - Cualquier otro códec de video -> plan "unsupported" (no se puede enviar sin pérdida).
+     * !hd: prepares a video received as a document to send back as an MP4 video message
+     * WITHOUT quality loss. It never re-encodes the video:
+     * - MP4/M4V con H.264/HEVC + AAC (o sin audio) -> returns the same file, byte for byte.
+     * - Other containers (MKV/MOV/...) with H.264/HEVC -> stream-copy remux (audio to AAC only if not AAC).
+     * - Any other video codec -> "unsupported" plan (cannot be sent losslessly).
      */
     private fun prepareHdVideo(inFile: File): JSONObject {
-        if (!inFile.exists()) error("Video temporal no encontrado")
-        StickerProcessTracker.start("Bot · Video HD", "Analizando", 0.05f, isBot = true)
+        if (!inFile.exists()) error("Temporary video not found")
+        StickerProcessTracker.start("Bot · HD Video", "Analyzing", 0.05f, isBot = true)
 
         var vMime = ""
         var aMime = ""
@@ -90,12 +90,12 @@ object LocalBotMediaServer {
                 ex.release()
             }
         }
-        if (vMime.isEmpty()) error("No se pudo leer el video (formato no soportado)")
+        if (vMime.isEmpty()) error("Could not read the video (unsupported format)")
 
         val isH264 = vMime == "video/avc"
         val isHevc = vMime == "video/hevc"
         if (!isH264 && !isHevc) {
-            StickerProcessTracker.complete("Bot · Video HD", "Códec no compatible: $vMime", isBot = true)
+            StickerProcessTracker.complete("Bot · HD Video", "Unsupported codec: $vMime", isBot = true)
             return JSONObject().put("ok", true).put("plan", "unsupported").put("videoMime", vMime)
         }
 
@@ -135,7 +135,7 @@ object LocalBotMediaServer {
         val durationSec = durationMs / 1000.0
         val audioIsAac = aMime.isEmpty() || aMime == "audio/mp4a-latm"
 
-        // Contenedor MP4 real: caja "ftyp" con marca distinta de QuickTime ("qt  ").
+        // Real MP4 container: "ftyp" box with a brand other than QuickTime ("qt  ").
         val isMp4Container = runCatching {
             val head = ByteArray(12)
             val n = inFile.inputStream().use { it.read(head) }
@@ -145,7 +145,7 @@ object LocalBotMediaServer {
 
         fun result(out: File, plan: String): JSONObject {
             AppLogger.log("BOT_HD", "plan=$plan; v=$vMime; a=${aMime.ifEmpty { "-" }}; ${width}x$height; ${"%.1f".format(durationSec)}s; out=${out.length() / 1024}KiB")
-            StickerProcessTracker.complete("Bot · Video HD enviado", "${out.length() / (1024 * 1024)} MiB", isBot = true)
+            StickerProcessTracker.complete("Bot · HD video sent", "${out.length() / (1024 * 1024)} MiB", isBot = true)
             return JSONObject()
                 .put("ok", true)
                 .put("plan", plan)
@@ -156,12 +156,12 @@ object LocalBotMediaServer {
                 .put("durationSec", durationSec)
         }
 
-        // Ya es MP4 H.264/HEVC + AAC: se envía el mismo archivo sin tocar ni un byte.
+        // Already MP4 H.264/HEVC + AAC: send the same file without touching a byte.
         if (isMp4Container && audioIsAac) {
             return result(inFile, "passthrough")
         }
 
-        // Remux sin recodificar el video (mismos fotogramas, mismos FPS, misma resolución).
+        // Remux without re-encoding the video (same frames, same FPS, same resolution).
         val out = File(inFile.parentFile, "bot_hd_out_${System.currentTimeMillis()}.mp4")
         val args = mutableListOf("-y", "-i", inFile.absolutePath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-c:v", "copy")
         if (isHevc) args += listOf("-tag:v", "hvc1")
@@ -171,12 +171,12 @@ object LocalBotMediaServer {
         args += listOf("-movflags", "+faststart", out.absolutePath)
         val plan = if (audioIsAac) "remux" else "remux+aac"
 
-        StickerProcessTracker.update("Bot · Video HD", plan, 0.30f, isBot = true)
+        StickerProcessTracker.update("Bot · HD Video", plan, 0.30f, isBot = true)
         val session = FFmpegKit.executeWithArguments(args.toTypedArray())
         if (!ReturnCode.isSuccess(session.returnCode) || !out.exists() || out.length() < 1024L) {
             runCatching { if (out.exists()) out.delete() }
-            AppLogger.log("BOT_HD", "FFmpeg falló (plan=$plan, rc=${session.returnCode}): ${session.output.orEmpty().takeLast(400)}")
-            error("FFmpeg no pudo preparar el video (plan=$plan)")
+            AppLogger.log("BOT_HD", "FFmpeg failed (plan=$plan, rc=${session.returnCode}): ${session.output.orEmpty().takeLast(400)}")
+            error("FFmpeg could not prepare the video (plan=$plan)")
         }
         return result(out, plan)
     }
@@ -235,7 +235,7 @@ object LocalBotMediaServer {
                         val inFile = File(bodyJson.optString("inputPath"))
                         if (!inFile.exists()) error("Imagen temporal no encontrada")
                         val mode = bodyJson.optString("mode", "normal")
-                        val raw = BitmapFactory.decodeFile(inFile.absolutePath) ?: error("Imagen inválida")
+                        val raw = BitmapFactory.decodeFile(inFile.absolutePath) ?: error("Invalid image")
                         val cfg = StickerEditConfig(
                             cropMode = if (mode == "circle") CropMode.CIRCLE else CropMode.SQUARE
                         )
@@ -247,7 +247,7 @@ object LocalBotMediaServer {
                     }
                     "/probe-video" -> {
                         val inFile = File(bodyJson.optString("inputPath"))
-                        if (!inFile.exists()) error("Video temporal no encontrado")
+                        if (!inFile.exists()) error("Temporary video not found")
                         val durationSec = runCatching {
                             val mmr = android.media.MediaMetadataRetriever()
                             mmr.setDataSource(inFile.absolutePath)
@@ -259,7 +259,7 @@ object LocalBotMediaServer {
                     }
                     "/convert-video" -> {
                         val inFile = File(bodyJson.optString("inputPath"))
-                        if (!inFile.exists()) error("Video temporal no encontrado")
+                        if (!inFile.exists()) error("Temporary video not found")
                         val withSound = bodyJson.optBoolean("withSound", true)
                         val isGif = bodyJson.optBoolean("isGif", false)
                         val mode = bodyJson.optString("mode", "normal")
@@ -290,7 +290,7 @@ object LocalBotMediaServer {
                         val segDur = (endSec - startSec).coerceIn(0.5f, 10f)
                         val botMotorV2 = runCatching { File(context.filesDir, "bot_motor_v2.flag").readText().trim() == "1" }.getOrDefault(false)
                         val (webp, syncedOpus) = if (botMotorV2 && SimpleStickerNativeEncoder.isAvailable()) {
-                            // Motor v2 completo (Simple-Sticker): audio MediaCodec primero (para sound-sha256) y luego AnimatedWebpEncoder
+                            // Full Engine v2 (Simple-Sticker): MediaCodec audio first (for sound-sha256), then AnimatedWebpEncoder
                             val v2Audio = if (withSound) {
                                 runCatching {
                                     SimpleStickerNativeEncoder.extractAudioWithMotorV2(context, uri, startSec, segDur, isBotJob = true)
@@ -324,15 +324,15 @@ object LocalBotMediaServer {
                         }
                         val audioPath = if (syncedOpus != null && syncedOpus.exists()) syncedOpus.absolutePath else ""
                         val botElapsed = System.currentTimeMillis() - requestStartedAt
-                        AppLogger.log("BOT_VIDEO_DONE", "OK · WebP=${webp.length()}B; Opus=${syncedOpus?.length() ?: 0L}B; duración=${"%.2f".format(segDur)}s; total=${botElapsed}ms")
-                        StickerProcessTracker.complete("Bot · Sticker enviado", "${webp.length() / 1024} KiB", isBot = true)
+                        AppLogger.log("BOT_VIDEO_DONE", "OK · WebP=${webp.length()}B; Opus=${syncedOpus?.length() ?: 0L}B; duration=${"%.2f".format(segDur)}s; total=${botElapsed}ms")
+                        StickerProcessTracker.complete("Bot · Sticker sent", "${webp.length() / 1024} KiB", isBot = true)
                         JSONObject().put("ok", true).put("webpPath", webp.absolutePath).put("audioPath", audioPath).put("durationSec", segDur.toDouble())
                     }
                     "/convert-image-audio" -> {
                         val imgFile = File(bodyJson.optString("imagePath"))
                         val audFile = File(bodyJson.optString("audioPath"))
                         if (!imgFile.exists() || !audFile.exists()) error("Falta imagen o audio temporal")
-                        val raw = BitmapFactory.decodeFile(imgFile.absolutePath) ?: error("Imagen inválida")
+                        val raw = BitmapFactory.decodeFile(imgFile.absolutePath) ?: error("Invalid image")
                         val rendered = StickerImageProcessor.renderFinalSticker(raw, StickerEditConfig())
                         raw.recycle()
                         val outWebp = StickerImageProcessor.saveAsWebP(context, rendered, "bot_sa_${System.currentTimeMillis()}.webp", "WAudioSticker", "WAudioSticker", "")
@@ -358,7 +358,7 @@ object LocalBotMediaServer {
                     else -> JSONObject().put("ok", false).put("error", "Ruta desconocida")
                 }
             }.getOrElse { error ->
-                AppLogger.error("BOT_HTTP_ERROR", "Falló la ruta $path", error)
+                AppLogger.error("BOT_HTTP_ERROR", "Route failed $path", error)
                 StickerProcessTracker.fail("Bot · Error", error.message ?: error.javaClass.simpleName, isBot = true)
                 JSONObject().put("ok", false).put("error", error.message ?: "Error interno")
             }

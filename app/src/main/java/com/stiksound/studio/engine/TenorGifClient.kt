@@ -22,7 +22,7 @@ data class TenorPageResult(
 )
 
 /**
- * Cliente ligero y directo para buscar GIFs en Tenor (https://tenor.com/es/) sin requerir API key.
+ * Lightweight direct client to search GIFs on Tenor without an API key.
  * Soporta scroll infinito con paginación real (cursor pos) y prioriza streams MP4 nativos de Tenor.
  */
 object TenorGifClient {
@@ -73,7 +73,7 @@ object TenorGifClient {
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", UA)
-            .header("Accept-Language", "es-AR,es;q=0.9,en;q=0.8")
+            .header("Accept-Language", "en-US,en;q=0.9")
             .get()
             .build()
         return runCatching {
@@ -149,10 +149,10 @@ object TenorGifClient {
             .get()
             .build()
         client.newCall(req).execute().use { res ->
-            if (!res.isSuccessful) error("No se pudo descargar el GIF (${res.code})")
+            if (!res.isSuccessful) error("Could not download the GIF (${res.code})")
             res.body?.byteStream()?.use { input ->
                 out.outputStream().use { output -> input.copyTo(output) }
-            } ?: error("Respuesta vacía de Tenor")
+            } ?: error("Empty response from Tenor")
         }
         out
     }
