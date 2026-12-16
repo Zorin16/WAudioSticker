@@ -74,7 +74,7 @@ object LocalBotMediaServer {
      *   HEVC was tried first (v17.0.2) and WhatsApp on the bot phone still could not decode
      *   the picture (audio played over a placeholder), because WhatsApp playback needs
      *   8-bit H.264. So Dolby Vision is transcoded once to high-quality H.264 SDR
-     *   (tone-mapped from HLG, CRF 18, original FPS, resolution kept up to 1920px) which
+     *   (tone-mapped from HLG, high bitrate, original FPS, resolution kept up to 1920px) which
      *   plays on every WhatsApp client. This is the one !hd case that re-encodes.
      * - Any other video codec -> "unsupported" plan (cannot be sent losslessly).
      */
@@ -180,11 +180,14 @@ object LocalBotMediaServer {
             else -> "remux+aac"
         }
 
+        var lastFfmpegError = ""
         fun runFfmpeg(args: List<String>, label: String): Boolean {
             runCatching { if (out.exists()) out.delete() }
             val session = FFmpegKit.executeWithArguments(args.toTypedArray())
             val ok = ReturnCode.isSuccess(session.returnCode) && out.exists() && out.length() >= 1024L
             if (!ok) {
+                lastFfmpegError = session.output.orEmpty().trim().lines()
+                    .lastOrNull { it.isNotBlank() }?.take(200).orEmpty()
                 AppLogger.log(
                     "BOT_HD",
                     "FFmpeg failed (plan=$plan, $label, rc=${session.returnCode}): " +
@@ -212,10 +215,17 @@ object LocalBotMediaServer {
 
         // Dolby Vision -> H.264 SDR. WhatsApp's player cannot decode 10-bit HEVC/HLG on
         // many phones (v17.0.2's lossless HEVC remux played audio over a placeholder), so
-        // convert once at high quality: tone-map HLG to SDR bt709, 8-bit yuv420p, CRF 18,
+        // convert once at high quality: tone-map HLG to SDR bt709, 8-bit yuv420p,
         // original FPS, resolution kept up to a 1920px box (4K is scaled to 1080p-class
-        // so phones can actually decode it). Filter chains fall back if this FFmpeg build
-        // lacks zscale/tonemap/colorspace; the last one always works (colours may be flatter).
+        // so phones can actually decode it).
+        //
+        // Encoder choice matters: this app ships the LGPL ffmpeg-kit-full, which has NO
+        // libx264 (that is GPL-only, in the -gpl variants) — v17.0.3 failed every attempt
+        // with "Unknown encoder 'libx264'". What the LGPL build does include is MediaCodec
+        // hardware acceleration (h264_mediacodec, fast and good quality at high bitrate)
+        // and possibly libopenh264. Try those first, libx264 last in case the dependency
+        // ever switches to a -gpl variant. Filter chains likewise fall back if zscale/
+        // tonemap/colorspace are missing; the plain chain always works (flatter colours).
         fun runDolbyVisionTranscode(): Boolean {
             val scale = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
             val filterChains = listOf(
@@ -223,17 +233,30 @@ object LocalBotMediaServer {
                 "colorspace=all=bt709:iall=bt2020:fast=0,format=yuv420p,$scale",
                 "format=yuv420p,$scale"
             )
-            for ((index, vf) in filterChains.withIndex()) {
-                val args = mutableListOf(
-                    "-y", "-i", inFile.absolutePath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
-                    "-vf", vf,
-                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-profile:v", "high",
-                    "-pix_fmt", "yuv420p",
-                    "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"
-                )
-                args += audioArgs()
-                args += listOf("-movflags", "+faststart", out.absolutePath)
-                if (runFfmpeg(args, "dolby-vision transcode chain ${index + 1}/${filterChains.size}")) return true
+            // H.264 needs roughly twice the HEVC bitrate for the same quality; floor at
+            // 6 Mbps so short/low-bitrate clips still look clean, cap at 16 Mbps.
+            val inputBps = if (durationSec > 0) (inFile.length() * 8.0 / durationSec).toLong() else 4_000_000L
+            val targetBps = (inputBps * 2).coerceIn(6_000_000L, 16_000_000L)
+            val encoders = listOf(
+                "h264_mediacodec" to listOf("-c:v", "h264_mediacodec", "-b:v", targetBps.toString()),
+                "libopenh264" to listOf("-c:v", "libopenh264", "-b:v", targetBps.toString(), "-profile:v", "high"),
+                "libx264" to listOf("-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-profile:v", "high")
+            )
+            for ((encoderName, encoderArgs) in encoders) {
+                for ((index, vf) in filterChains.withIndex()) {
+                    val args = mutableListOf(
+                        "-y", "-i", inFile.absolutePath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
+                        "-vf", vf
+                    )
+                    args += encoderArgs
+                    args += listOf(
+                        "-pix_fmt", "yuv420p",
+                        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"
+                    )
+                    args += audioArgs()
+                    args += listOf("-movflags", "+faststart", out.absolutePath)
+                    if (runFfmpeg(args, "dolby-vision $encoderName chain ${index + 1}/${filterChains.size}")) return true
+                }
             }
             return false
         }
@@ -241,7 +264,10 @@ object LocalBotMediaServer {
         StickerProcessTracker.update("Bot · HD Video", plan, 0.30f, isBot = true)
         val prepareOk = if (isDolbyVision) runDolbyVisionTranscode() else runRemux()
         if (!prepareOk) {
-            error("FFmpeg could not prepare the video (plan=$plan)")
+            error(
+                "FFmpeg could not prepare the video (plan=$plan)" +
+                    if (lastFfmpegError.isNotEmpty()) ": $lastFfmpegError" else ""
+            )
         }
 
         if (isDolbyVision) {
