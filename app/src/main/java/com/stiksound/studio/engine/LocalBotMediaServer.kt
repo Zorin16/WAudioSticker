@@ -69,11 +69,13 @@ object LocalBotMediaServer {
      * WITHOUT quality loss. It never re-encodes the video:
      * - MP4/M4V con H.264/HEVC + AAC (o sin audio) -> returns the same file, byte for byte.
      * - Other containers (MKV/MOV/...) with H.264/HEVC -> stream-copy remux (audio to AAC only if not AAC).
-     * - Dolby Vision (iPhone HDR): Android reports "video/dolby-vision", but underneath it is
-     *   an HEVC base layer (HLG-compatible, profile 8.4) plus Dolby Vision RPU metadata that
-     *   WhatsApp cannot play. Stream-copy remux to MP4 tagged hvc1, stripping the RPU, keeps
-     *   the original frames/resolution/FPS/bitrate and the HDR base layer; only the Dolby
-     *   Vision layer is dropped, so there is no re-encode and no visible quality loss.
+     * - Dolby Vision (iPhone HDR): Android reports "video/dolby-vision"; underneath it is a
+     *   10-bit HEVC/HLG base layer plus Dolby Vision RPU metadata. A lossless remux to plain
+     *   HEVC was tried first (v17.0.2) and WhatsApp on the bot phone still could not decode
+     *   the picture (audio played over a placeholder), because WhatsApp playback needs
+     *   8-bit H.264. So Dolby Vision is transcoded once to high-quality H.264 SDR
+     *   (tone-mapped from HLG, CRF 18, original FPS, resolution kept up to 1920px) which
+     *   plays on every WhatsApp client. This is the one !hd case that re-encodes.
      * - Any other video codec -> "unsupported" plan (cannot be sent losslessly).
      */
     private fun prepareHdVideo(inFile: File): JSONObject {
@@ -165,36 +167,27 @@ object LocalBotMediaServer {
 
         // Already MP4 H.264/HEVC + AAC: send the same file without touching a byte.
         // Dolby Vision must never pass through: WhatsApp can't play the dvh1/RPU stream,
-        // so it always goes through the remux below to strip it down to plain HEVC (hvc1).
+        // so it always goes through the H.264 conversion below.
         if (isMp4Container && audioIsAac && !isDolbyVision) {
             return result(inFile, "passthrough")
         }
 
-        // Remux without re-encoding the video (same frames, same FPS, same resolution).
         val out = File(inFile.parentFile, "bot_hd_out_${System.currentTimeMillis()}.mp4")
         val plan = when {
-            isDolbyVision && audioIsAac -> "dolby-vision-remux"
-            isDolbyVision -> "dolby-vision-remux+aac"
+            isDolbyVision && audioIsAac -> "dolby-vision-h264"
+            isDolbyVision -> "dolby-vision-h264+aac"
             audioIsAac -> "remux"
             else -> "remux+aac"
         }
 
-        fun runRemux(stripDolbyVisionRpu: Boolean): Boolean {
+        fun runFfmpeg(args: List<String>, label: String): Boolean {
             runCatching { if (out.exists()) out.delete() }
-            val args = mutableListOf("-y", "-i", inFile.absolutePath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-c:v", "copy")
-            if (isHevc) args += listOf("-tag:v", "hvc1")
-            // Drop the Dolby Vision RPU NAL units so the result is plain HEVC WhatsApp can play.
-            if (stripDolbyVisionRpu) args += listOf("-bsf:v", "dovi_rpu=strip=1")
-            if (aMime.isNotEmpty()) {
-                args += if (audioIsAac) listOf("-c:a", "copy") else listOf("-c:a", "aac", "-b:a", "256k")
-            }
-            args += listOf("-movflags", "+faststart", out.absolutePath)
             val session = FFmpegKit.executeWithArguments(args.toTypedArray())
             val ok = ReturnCode.isSuccess(session.returnCode) && out.exists() && out.length() >= 1024L
             if (!ok) {
                 AppLogger.log(
                     "BOT_HD",
-                    "FFmpeg failed (plan=$plan, stripRpu=$stripDolbyVisionRpu, rc=${session.returnCode}): " +
+                    "FFmpeg failed (plan=$plan, $label, rc=${session.returnCode}): " +
                         session.output.orEmpty().takeLast(400)
                 )
                 runCatching { if (out.exists()) out.delete() }
@@ -202,17 +195,73 @@ object LocalBotMediaServer {
             return ok
         }
 
-        StickerProcessTracker.update("Bot · HD Video", plan, 0.30f, isBot = true)
-        // First choice for Dolby Vision: strip the RPU. If this FFmpeg build lacks the
-        // dovi_rpu bitstream filter, fall back to a plain hvc1 remux, which still leaves
-        // a playable HEVC base layer in most players instead of refusing the video.
-        val remuxOk = if (isDolbyVision) {
-            runRemux(stripDolbyVisionRpu = true) || runRemux(stripDolbyVisionRpu = false)
-        } else {
-            runRemux(stripDolbyVisionRpu = false)
+        fun audioArgs(): List<String> = when {
+            aMime.isEmpty() -> emptyList()
+            audioIsAac -> listOf("-c:a", "copy")
+            else -> listOf("-c:a", "aac", "-b:a", "256k", "-ac", "2")
         }
-        if (!remuxOk) {
+
+        // Remux without re-encoding the video (same frames, same FPS, same resolution).
+        fun runRemux(): Boolean {
+            val args = mutableListOf("-y", "-i", inFile.absolutePath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-c:v", "copy")
+            if (isHevc) args += listOf("-tag:v", "hvc1")
+            args += audioArgs()
+            args += listOf("-movflags", "+faststart", out.absolutePath)
+            return runFfmpeg(args, "remux")
+        }
+
+        // Dolby Vision -> H.264 SDR. WhatsApp's player cannot decode 10-bit HEVC/HLG on
+        // many phones (v17.0.2's lossless HEVC remux played audio over a placeholder), so
+        // convert once at high quality: tone-map HLG to SDR bt709, 8-bit yuv420p, CRF 18,
+        // original FPS, resolution kept up to a 1920px box (4K is scaled to 1080p-class
+        // so phones can actually decode it). Filter chains fall back if this FFmpeg build
+        // lacks zscale/tonemap/colorspace; the last one always works (colours may be flatter).
+        fun runDolbyVisionTranscode(): Boolean {
+            val scale = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+            val filterChains = listOf(
+                "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,$scale",
+                "colorspace=all=bt709:iall=bt2020:fast=0,format=yuv420p,$scale",
+                "format=yuv420p,$scale"
+            )
+            for ((index, vf) in filterChains.withIndex()) {
+                val args = mutableListOf(
+                    "-y", "-i", inFile.absolutePath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
+                    "-vf", vf,
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-profile:v", "high",
+                    "-pix_fmt", "yuv420p",
+                    "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"
+                )
+                args += audioArgs()
+                args += listOf("-movflags", "+faststart", out.absolutePath)
+                if (runFfmpeg(args, "dolby-vision transcode chain ${index + 1}/${filterChains.size}")) return true
+            }
+            return false
+        }
+
+        StickerProcessTracker.update("Bot · HD Video", plan, 0.30f, isBot = true)
+        val prepareOk = if (isDolbyVision) runDolbyVisionTranscode() else runRemux()
+        if (!prepareOk) {
             error("FFmpeg could not prepare the video (plan=$plan)")
+        }
+
+        if (isDolbyVision) {
+            // The thumbnail grabbed from the Dolby Vision input comes out grey/blank;
+            // take a real frame from the converted H.264 output instead.
+            runCatching {
+                val tf = File(inFile.parentFile, "bot_hd_thumb_${System.currentTimeMillis()}.jpg")
+                val thumbSession = FFmpegKit.executeWithArguments(
+                    arrayOf(
+                        "-y", "-ss", "1", "-i", out.absolutePath, "-frames:v", "1",
+                        "-vf", "scale=320:-2", "-q:v", "5", tf.absolutePath
+                    )
+                )
+                if (ReturnCode.isSuccess(thumbSession.returnCode) && tf.exists() && tf.length() > 0L) {
+                    thumbFile?.let { old -> runCatching { if (old.exists()) old.delete() } }
+                    thumbFile = tf
+                } else {
+                    runCatching { if (tf.exists()) tf.delete() }
+                }
+            }
         }
 
         // Verify what we are about to send: log the output codec so a still-Dolby-Vision
