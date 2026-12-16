@@ -2,6 +2,11 @@
 
 Notable changes to WAudioSticker are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [17.0.2] - 2026-12-16
+
+### Fixed
+- Bot `!hd` / `!video` no longer rejects iPhone Dolby Vision videos (`video/dolby-vision`). They are now remuxed losslessly to MP4 as plain HEVC (`hvc1`), stripping the Dolby Vision RPU metadata WhatsApp cannot play while keeping the original HDR base layer, resolution, FPS and bitrate without re-encoding.
+
 ## [17.0.0] - 2026-11-30
 
 ### Added
