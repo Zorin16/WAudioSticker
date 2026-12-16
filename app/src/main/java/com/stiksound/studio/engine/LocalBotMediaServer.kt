@@ -69,6 +69,11 @@ object LocalBotMediaServer {
      * WITHOUT quality loss. It never re-encodes the video:
      * - MP4/M4V con H.264/HEVC + AAC (o sin audio) -> returns the same file, byte for byte.
      * - Other containers (MKV/MOV/...) with H.264/HEVC -> stream-copy remux (audio to AAC only if not AAC).
+     * - Dolby Vision (iPhone HDR): Android reports "video/dolby-vision", but underneath it is
+     *   an HEVC base layer (HLG-compatible, profile 8.4) plus Dolby Vision RPU metadata that
+     *   WhatsApp cannot play. Stream-copy remux to MP4 tagged hvc1, stripping the RPU, keeps
+     *   the original frames/resolution/FPS/bitrate and the HDR base layer; only the Dolby
+     *   Vision layer is dropped, so there is no re-encode and no visible quality loss.
      * - Any other video codec -> "unsupported" plan (cannot be sent losslessly).
      */
     private fun prepareHdVideo(inFile: File): JSONObject {
@@ -93,7 +98,9 @@ object LocalBotMediaServer {
         if (vMime.isEmpty()) error("Could not read the video (unsupported format)")
 
         val isH264 = vMime == "video/avc"
-        val isHevc = vMime == "video/hevc"
+        val isDolbyVision = vMime == "video/dolby-vision"
+        // Dolby Vision from iPhone is an HEVC base layer + RPU metadata: remuxable losslessly.
+        val isHevc = vMime == "video/hevc" || isDolbyVision
         if (!isH264 && !isHevc) {
             StickerProcessTracker.complete("Bot · HD Video", "Unsupported codec: $vMime", isBot = true)
             return JSONObject().put("ok", true).put("plan", "unsupported").put("videoMime", vMime)
@@ -157,26 +164,73 @@ object LocalBotMediaServer {
         }
 
         // Already MP4 H.264/HEVC + AAC: send the same file without touching a byte.
-        if (isMp4Container && audioIsAac) {
+        // Dolby Vision must never pass through: WhatsApp can't play the dvh1/RPU stream,
+        // so it always goes through the remux below to strip it down to plain HEVC (hvc1).
+        if (isMp4Container && audioIsAac && !isDolbyVision) {
             return result(inFile, "passthrough")
         }
 
         // Remux without re-encoding the video (same frames, same FPS, same resolution).
         val out = File(inFile.parentFile, "bot_hd_out_${System.currentTimeMillis()}.mp4")
-        val args = mutableListOf("-y", "-i", inFile.absolutePath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-c:v", "copy")
-        if (isHevc) args += listOf("-tag:v", "hvc1")
-        if (aMime.isNotEmpty()) {
-            args += if (audioIsAac) listOf("-c:a", "copy") else listOf("-c:a", "aac", "-b:a", "256k")
+        val plan = when {
+            isDolbyVision && audioIsAac -> "dolby-vision-remux"
+            isDolbyVision -> "dolby-vision-remux+aac"
+            audioIsAac -> "remux"
+            else -> "remux+aac"
         }
-        args += listOf("-movflags", "+faststart", out.absolutePath)
-        val plan = if (audioIsAac) "remux" else "remux+aac"
+
+        fun runRemux(stripDolbyVisionRpu: Boolean): Boolean {
+            runCatching { if (out.exists()) out.delete() }
+            val args = mutableListOf("-y", "-i", inFile.absolutePath, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-c:v", "copy")
+            if (isHevc) args += listOf("-tag:v", "hvc1")
+            // Drop the Dolby Vision RPU NAL units so the result is plain HEVC WhatsApp can play.
+            if (stripDolbyVisionRpu) args += listOf("-bsf:v", "dovi_rpu=strip=1")
+            if (aMime.isNotEmpty()) {
+                args += if (audioIsAac) listOf("-c:a", "copy") else listOf("-c:a", "aac", "-b:a", "256k")
+            }
+            args += listOf("-movflags", "+faststart", out.absolutePath)
+            val session = FFmpegKit.executeWithArguments(args.toTypedArray())
+            val ok = ReturnCode.isSuccess(session.returnCode) && out.exists() && out.length() >= 1024L
+            if (!ok) {
+                AppLogger.log(
+                    "BOT_HD",
+                    "FFmpeg failed (plan=$plan, stripRpu=$stripDolbyVisionRpu, rc=${session.returnCode}): " +
+                        session.output.orEmpty().takeLast(400)
+                )
+                runCatching { if (out.exists()) out.delete() }
+            }
+            return ok
+        }
 
         StickerProcessTracker.update("Bot · HD Video", plan, 0.30f, isBot = true)
-        val session = FFmpegKit.executeWithArguments(args.toTypedArray())
-        if (!ReturnCode.isSuccess(session.returnCode) || !out.exists() || out.length() < 1024L) {
-            runCatching { if (out.exists()) out.delete() }
-            AppLogger.log("BOT_HD", "FFmpeg failed (plan=$plan, rc=${session.returnCode}): ${session.output.orEmpty().takeLast(400)}")
+        // First choice for Dolby Vision: strip the RPU. If this FFmpeg build lacks the
+        // dovi_rpu bitstream filter, fall back to a plain hvc1 remux, which still leaves
+        // a playable HEVC base layer in most players instead of refusing the video.
+        val remuxOk = if (isDolbyVision) {
+            runRemux(stripDolbyVisionRpu = true) || runRemux(stripDolbyVisionRpu = false)
+        } else {
+            runRemux(stripDolbyVisionRpu = false)
+        }
+        if (!remuxOk) {
             error("FFmpeg could not prepare the video (plan=$plan)")
+        }
+
+        // Verify what we are about to send: log the output codec so a still-Dolby-Vision
+        // result is visible in logs instead of failing silently inside WhatsApp.
+        runCatching {
+            val ex = android.media.MediaExtractor()
+            try {
+                ex.setDataSource(out.absolutePath)
+                for (i in 0 until ex.trackCount) {
+                    val mime = ex.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME).orEmpty()
+                    if (mime.startsWith("video/")) {
+                        AppLogger.log("BOT_HD", "output video mime=$mime (input=$vMime, plan=$plan)")
+                        break
+                    }
+                }
+            } finally {
+                ex.release()
+            }
         }
         return result(out, plan)
     }
