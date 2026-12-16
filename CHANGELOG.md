@@ -2,6 +2,11 @@
 
 Notable changes to WAudioSticker are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [17.0.3] - 2026-12-16
+
+### Fixed
+- Bot `!hd` / `!video` for iPhone Dolby Vision videos now converts to high-quality H.264 SDR (tone-mapped from HLG, CRF 18, original FPS, up to 1920px) instead of a lossless HEVC remux. The v17.0.2 remux sent successfully but WhatsApp could not decode the 10-bit HEVC/HLG picture on many phones (audio over a placeholder); H.264 8-bit plays everywhere. Thumbnail is now taken from the converted video instead of the grey Dolby Vision frame.
+
 ## [17.0.2] - 2026-12-16
 
 ### Fixed
