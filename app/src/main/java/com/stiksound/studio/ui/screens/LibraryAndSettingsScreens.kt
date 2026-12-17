@@ -2029,6 +2029,12 @@ fun SettingsScreen(
             }
         }
 
+        // OTA updates from GitHub Releases
+        item {
+            Text("UPDATES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+            com.stiksound.studio.engine.UpdateSettingsCard()
+        }
+
         // Diagnóstico colapsable
         item {
             Surface(
