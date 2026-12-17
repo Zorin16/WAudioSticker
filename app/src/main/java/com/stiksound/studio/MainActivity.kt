@@ -388,6 +388,8 @@ fun StikSoundApp() {
     }
 
     StikSoundTheme(settings = themeSettings) {
+        // OTA: check GitHub Releases once per launch, prompt only if newer.
+        OtaUpdateHost()
         val navItems = listOf(
             Triple("Editor", Icons.Rounded.Brush, 0),
             Triple("Audio", Icons.Rounded.GraphicEq, 1),
