@@ -7,9 +7,13 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+# Publishing the OTA release needs write access to repository contents.
+permissions:
+  contents: write
+
 jobs:
-  build-debug:
-    name: Build arm64-v8a Debug APK
+  build-release:
+    name: Build arm64-v8a Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -49,16 +53,57 @@ jobs:
           test -s app/src/main/cpp/libwebp/CMakeLists.txt
           test -s app/src/main/assets/nodejs-project.zip
 
-      - name: Build Debug APK with Gradle Wrapper
-        run: ./gradlew assembleDebug --no-daemon --console=plain
+      # Stable signing for OTA: the password-protected keystore lives in
+      # keystore/, its passwords only in Actions secrets. Without the secrets
+      # the build falls back to an unsigned release APK (still uploaded as an
+      # artifact, but not published as an OTA release).
+      - name: Configure release signing
+        env:
+          WAUDIOSTICKER_KEYSTORE_PASSWORD: ${{ secrets.WAUDIOSTICKER_KEYSTORE_PASSWORD }}
+          WAUDIOSTICKER_KEY_ALIAS: ${{ secrets.WAUDIOSTICKER_KEY_ALIAS }}
+          WAUDIOSTICKER_KEY_PASSWORD: ${{ secrets.WAUDIOSTICKER_KEY_PASSWORD }}
+        run: |
+          if [ -n "$WAUDIOSTICKER_KEYSTORE_PASSWORD" ] && [ -f keystore/waudiosticker-release.p12 ]; then
+            echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/keystore/waudiosticker-release.p12" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$WAUDIOSTICKER_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${WAUDIOSTICKER_KEY_ALIAS:-waudiosticker}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${WAUDIOSTICKER_KEY_PASSWORD:-$WAUDIOSTICKER_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "SIGNED_RELEASE=1" >> "$GITHUB_ENV"
+          else
+            echo "Signing secrets or keystore missing; building unsigned release APK."
+          fi
 
-      # Para firmar releases en el futuro, configurá en GitHub Secrets:
-      # KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS y KEY_PASSWORD.
-      # Nunca publiques keystores ni contraseñas en el repositorio.
+      - name: Build Release APK with Gradle Wrapper
+        run: ./gradlew assembleRelease --no-daemon --console=plain
 
-      - name: Upload Debug APK artifact
+      - name: Name APK after app version
+        id: apk
+        run: |
+          VERSION="$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          cp app/build/outputs/apk/release/app-release.apk "WAudioSticker-v$VERSION.apk"
+          ls -lh "WAudioSticker-v$VERSION.apk"
+
+      - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: WAudioSticker-v17.0.4-arm64-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: WAudioSticker-v${{ steps.apk.outputs.version }}-arm64-release
+          path: WAudioSticker-v${{ steps.apk.outputs.version }}.apk
           if-no-files-found: error
+
+      # OTA: publish (or refresh) the GitHub Release for this version so the
+      # in-app updater can download the signed APK directly.
+      - name: Publish GitHub Release for OTA
+        if: github.event_name == 'push' && env.SIGNED_RELEASE == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.apk.outputs.version }}
+        run: |
+          TAG="v$VERSION"
+          NOTES="WAudioSticker $TAG — signed release APK for in-app OTA updates. See CHANGELOG.md for what changed."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "WAudioSticker-v$VERSION.apk" --clobber
+          else
+            gh release create "$TAG" "WAudioSticker-v$VERSION.apk" \
+              --title "WAudioSticker $TAG" --notes "$NOTES"
+          fi
