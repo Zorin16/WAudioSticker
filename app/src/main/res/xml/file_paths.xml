@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="stickers" path="stickers/" />
+    <cache-path name="updates" path="updates/" />
     <files-path name="extracted_audios" path="extracted_audios/" />
 </paths>
