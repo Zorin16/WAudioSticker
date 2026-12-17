@@ -219,13 +219,15 @@ object LocalBotMediaServer {
         // original FPS, resolution kept up to a 1920px box (4K is scaled to 1080p-class
         // so phones can actually decode it).
         //
-        // Encoder choice matters: this app ships the LGPL ffmpeg-kit-full, which has NO
-        // libx264 (that is GPL-only, in the -gpl variants) — v17.0.3 failed every attempt
-        // with "Unknown encoder 'libx264'". What the LGPL build does include is MediaCodec
-        // hardware acceleration (h264_mediacodec, fast and good quality at high bitrate)
-        // and possibly libopenh264. Try those first, libx264 last in case the dependency
-        // ever switches to a -gpl variant. Filter chains likewise fall back if zscale/
-        // tonemap/colorspace are missing; the plain chain always works (flatter colours).
+        // Encoder choice matters, learned the hard way:
+        // - v17.0.3 used libx264 with the LGPL ffmpeg-kit-full, which does not include
+        //   it (GPL-only): every attempt failed with "Unknown encoder 'libx264'".
+        // - v17.0.4 used h264_mediacodec: it produced a file, but WhatsApp rejected it
+        //   ("something is wrong with the video file", grey thumbnail).
+        // So the app now ships ffmpeg-kit-full-gpl and libx264 goes first — it produces
+        // the most compatible H.264 (High profile, level 4.2). MediaCodec/OpenH264 stay
+        // as fallbacks. Filter chains likewise fall back if zscale/tonemap/colorspace
+        // are missing; the plain chain always works (flatter colours).
         fun runDolbyVisionTranscode(): Boolean {
             val scale = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
             val filterChains = listOf(
@@ -238,9 +240,12 @@ object LocalBotMediaServer {
             val inputBps = if (durationSec > 0) (inFile.length() * 8.0 / durationSec).toLong() else 4_000_000L
             val targetBps = (inputBps * 2).coerceIn(6_000_000L, 16_000_000L)
             val encoders = listOf(
+                "libx264" to listOf(
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+                    "-profile:v", "high", "-level:v", "4.2", "-g", "60"
+                ),
                 "h264_mediacodec" to listOf("-c:v", "h264_mediacodec", "-b:v", targetBps.toString()),
-                "libopenh264" to listOf("-c:v", "libopenh264", "-b:v", targetBps.toString(), "-profile:v", "high"),
-                "libx264" to listOf("-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-profile:v", "high")
+                "libopenh264" to listOf("-c:v", "libopenh264", "-b:v", targetBps.toString(), "-profile:v", "high")
             )
             for ((encoderName, encoderArgs) in encoders) {
                 for ((index, vf) in filterChains.withIndex()) {
@@ -253,7 +258,9 @@ object LocalBotMediaServer {
                         "-pix_fmt", "yuv420p",
                         "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"
                     )
-                    args += audioArgs()
+                    if (aMime.isNotEmpty()) {
+                        args += listOf("-c:a", "aac", "-b:a", "192k", "-ac", "2", "-ar", "48000")
+                    }
                     args += listOf("-movflags", "+faststart", out.absolutePath)
                     if (runFfmpeg(args, "dolby-vision $encoderName chain ${index + 1}/${filterChains.size}")) return true
                 }
