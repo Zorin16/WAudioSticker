@@ -4,6 +4,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Stable release signing for OTA updates: Android only installs an update over
+// an existing app when both APKs share the same signing key. CI passes the
+// long-lived keystore (keystore/waudiosticker-release.p12, password-protected)
+// via environment variables; the passwords live only in GitHub Actions secrets.
+// When KEYSTORE_PATH is unset (local builds), release stays unsigned.
+val keystorePath: String? = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "com.stiksound.studio"
     compileSdk = 35
@@ -13,8 +20,8 @@ android {
         applicationId = "com.stiksound.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 76
-        versionName = "17.0.4"
+        versionCode = 77
+        versionName = "17.0.5"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -40,8 +47,23 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystorePath != null) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+                storeType = "pkcs12"
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (keystorePath != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -92,5 +114,5 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.9")
+    implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9") // GPL variant: includes libx264 for !hd conversion
 }
