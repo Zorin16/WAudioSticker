@@ -2,6 +2,14 @@
 
 Notable changes to WAudioSticker are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [17.0.5] - 2026-12-17
+
+### Added
+- **OTA updates**: the app checks GitHub Releases on launch and prompts when a newer version exists; Settings → UPDATES has a manual check. The update APK downloads and installs in-app. Builds are now signed with a stable release key and published as GitHub Releases by GitHub Actions, so every future update installs over the previous one. (First signed install may require uninstalling the old debug build once.)
+
+### Fixed
+- Bot `!hd` Dolby Vision conversion now uses libx264 (High profile, level 4.2) via the GPL FFmpegKit variant. The v17.0.4 `h264_mediacodec` output was rejected by WhatsApp ("something is wrong with the video file"); x264 output is the most compatible H.264. Audio is re-encoded to AAC during conversion to avoid copied-timestamp issues.
+
 ## [17.0.4] - 2026-12-16
 
 ### Fixed
